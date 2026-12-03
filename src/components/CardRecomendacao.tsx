@@ -90,15 +90,8 @@ export function CardMelhorOpcao({
         </p>
       )}
       <div className={estilos.rodape}>
-        <span>
-          {rodapeFila(item)}
-          {item.desatualizado && item.fonteEspera !== 'SEM_INFORMACAO' && (
-            <>
-              {' '}
-              <SeloDesatualizado haMin={item.atualizadoHaMin} />
-            </>
-          )}
-        </span>
+        {/* O rodapé já diz há quanto tempo a fila foi atualizada: sem selo de desatualizado. */}
+        <span>{rodapeFila(item)}</span>
         {comLinkPorQue && (
           <Link to={`/posto/${item.ponto.id}?ver=por-que`} className={estilos.porQue}>
             Por que este posto?
