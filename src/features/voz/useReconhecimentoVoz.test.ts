@@ -148,6 +148,7 @@ describe('useReconhecimentoVoz', () => {
   })
 
   it('erro de rede do reconhecimento não fica religando', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { result } = renderHook(() => useReconhecimentoVoz(vi.fn()))
     act(() => result.current.ouvir())
     const r = ReconhecedorFalso.ultimo
@@ -156,6 +157,28 @@ describe('useReconhecimentoVoz', () => {
       r.encerrarSozinho()
     })
     expect(r.inicios).toBe(1)
-    expect(result.current.estado).toBe('nao-entendi')
+    expect(result.current.estado).toBe('servico-indisponivel')
+  })
+
+  it('serviço de voz fora (erro "network", como no Brave): avisa isso, não "não entendi"', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { result } = renderHook(() => useReconhecimentoVoz(vi.fn()))
+    act(() => result.current.ouvir())
+    act(() => {
+      ReconhecedorFalso.ultimo.onerror?.({ error: 'network' })
+      ReconhecedorFalso.ultimo.encerrarSozinho()
+    })
+    expect(result.current.estado).toBe('servico-indisponivel')
+  })
+
+  it('sem microfone no aparelho', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { result } = renderHook(() => useReconhecimentoVoz(vi.fn()))
+    act(() => result.current.ouvir())
+    act(() => {
+      ReconhecedorFalso.ultimo.onerror?.({ error: 'audio-capture' })
+      ReconhecedorFalso.ultimo.encerrarSozinho()
+    })
+    expect(result.current.estado).toBe('sem-microfone')
   })
 })

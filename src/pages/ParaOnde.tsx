@@ -10,7 +10,7 @@ import { type Atalho, useDestinos } from '../features/destino/useDestinos'
 import { useLocalizacao } from '../features/localizacao/localizacao'
 import { useRecomendacao } from '../features/recomendacao/recomendacao'
 import { falar } from '../features/voz/fala'
-import { useReconhecimentoVoz } from '../features/voz/useReconhecimentoVoz'
+import { useReconhecimentoVoz, navegadorEhBrave } from '../features/voz/useReconhecimentoVoz'
 import { api } from '../services/api'
 import type { Destino, RespostaAssistente } from '../services/contratos'
 import estilosTela from './Tela.module.css'
@@ -232,6 +232,19 @@ export function ParaOnde() {
       {voz.estado === 'sem-permissao' && (
         <Aviso tipo="erro" titulo="Sem acesso ao microfone">
           Libere o microfone nas configurações do navegador ou escolha um atalho.
+        </Aviso>
+      )}
+      {voz.estado === 'servico-indisponivel' && (
+        <Aviso titulo="O reconhecimento de voz não respondeu">
+          {navegadorEhBrave()
+            ? 'O Brave bloqueia o serviço de voz. Use o Chrome, o Edge ou o Safari para falar o destino; '
+            : 'O serviço de voz deste navegador está fora do ar ou sem internet. Tente de novo ou '}
+          use os atalhos e os recentes{emMovimento ? '' : ' ou digite o destino'}.
+        </Aviso>
+      )}
+      {voz.estado === 'sem-microfone' && (
+        <Aviso titulo="Nenhum microfone encontrado">
+          Conecte um microfone ou use os atalhos e os recentes{emMovimento ? '' : ' ou digite o destino'}.
         </Aviso>
       )}
       {voz.estado === 'nao-suportado' && (

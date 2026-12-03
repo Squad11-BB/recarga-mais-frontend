@@ -31,7 +31,24 @@ function construtor(): ConstrutorReconhecedor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
 }
 
-export type EstadoVoz = 'parado' | 'ouvindo' | 'nao-entendi' | 'sem-permissao' | 'nao-suportado'
+/**
+ * servico-indisponivel: o navegador tem o recurso, mas o serviço de voz dele não responde
+ * (erro "network"; é o caso do Brave, que bloqueia o serviço do Google). sem-microfone: nenhum
+ * microfone no aparelho.
+ */
+export type EstadoVoz =
+  | 'parado'
+  | 'ouvindo'
+  | 'nao-entendi'
+  | 'sem-permissao'
+  | 'nao-suportado'
+  | 'servico-indisponivel'
+  | 'sem-microfone'
+
+/** O Brave expõe o reconhecimento de voz, mas ele sempre falha: vale dizer isso na tela. */
+export function navegadorEhBrave(): boolean {
+  return typeof navigator !== 'undefined' && 'brave' in navigator
+}
 
 /**
  * Tempos da escuta. O navegador, sozinho, encerra na primeira pausa (no Android, às vezes logo
@@ -134,9 +151,13 @@ export function useReconhecimentoVoz(aoOuvir: (texto: string) => void) {
     }
     r.onerror = (e) => {
       if (e.error === 'aborted') return
+      // "no-speech": o onend decide com o que já foi ouvido (e religa, se ainda houver tempo).
+      if (e.error === 'no-speech') return
+      console.warn('Reconhecimento de voz falhou:', e.error)
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') erro = 'sem-permissao'
-      // "no-speech": o onend decide com o que já foi ouvido.
-      else if (e.error !== 'no-speech') erro = 'nao-entendi'
+      else if (e.error === 'network' || e.error === 'language-not-supported') erro = 'servico-indisponivel'
+      else if (e.error === 'audio-capture') erro = 'sem-microfone'
+      else erro = 'nao-entendi'
     }
     r.onend = () => {
       // O navegador fechou sozinho, antes da hora: religa e continua juntando o texto.
@@ -158,7 +179,7 @@ export function useReconhecimentoVoz(aoOuvir: (texto: string) => void) {
       reconhecedor.current = null
       // Se o navegador encerrar antes de fechar a última frase, vale o texto provisório.
       const texto = ouvido()
-      if (erro === 'sem-permissao') setEstado('sem-permissao')
+      if (erro && erro !== 'nao-entendi' && !texto) setEstado(erro)
       else if (texto) {
         setEstado('parado')
         callback.current(texto)
