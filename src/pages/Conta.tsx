@@ -140,6 +140,11 @@ export function Privacidade() {
           Nenhum dado pessoal (localização, e-mail ou nome) é enviado para serviços de inteligência artificial. A
           explicação “Por que este posto?” usa só os números do cálculo e os nomes dos postos.
         </p>
+        <p>
+          Voz: o reconhecimento da fala é feito pelo próprio navegador (no Chrome, o áudio é processado pelo Google). Só o
+          texto transcrito vai para o servidor do Recarga+ e para o assistente de IA (ChatGPT), que entende pedidos de rota
+          e de posto. Localização, e-mail e nome não são enviados, e a conversa não fica guardada na OpenAI.
+        </p>
         <p>As senhas são guardadas com criptografia e a comunicação com o servidor usa HTTPS.</p>
         <p className={estilosTela.nota}>Texto provisório para o MVP. A versão final será revisada pela equipe.</p>
       </div>

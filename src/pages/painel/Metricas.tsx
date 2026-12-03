@@ -120,7 +120,7 @@ export function Metricas() {
               </ul>
             </section>
           </div>
-          {dados && <p className={estilosPainel.nota} style={{ textAlign: 'left', marginTop: 16 }}>Valores de exemplo do servidor simulado.</p>}
+          {dados && <p className={estilosPainel.nota} style={{ textAlign: 'left', marginTop: 16 }}>Dados simulados de demonstração.</p>}
         </>
       )}
     </>

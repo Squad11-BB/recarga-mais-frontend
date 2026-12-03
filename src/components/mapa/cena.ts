@@ -14,7 +14,11 @@ export interface Marcador {
 export interface CenaMapa {
   marcadores: Marcador[]
   usuario: Coordenada | null
-  rota: { de: Coordenada; para: Coordenada } | null
+  /**
+   * Trajeto até o posto. Com `geometria` (rota pelas ruas, vinda do serviço de rotas), o mapa
+   * desenha o caminho real; sem ela, uma curva ilustrativa entre `de` e `para`.
+   */
+  rota: { de: Coordenada; para: Coordenada; geometria?: [number, number][] } | null
   /** Etiqueta no canto superior esquerdo do mapa (painel do carro). */
   rotulo?: string
   /** Mapa acinzentado atrás de uma folha (consentimento, veículo). */

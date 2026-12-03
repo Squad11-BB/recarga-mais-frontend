@@ -74,7 +74,8 @@ export interface SolicitacaoRecomendacao {
 
 /** A espera vem sempre da fila informada pela estação (RN02). */
 export type FonteEspera = 'INFORMADA' | 'SEM_INFORMACAO'
-export type FonteDeslocamento = 'GOOGLE' | 'ESTIMADO'
+/** SERVICO_ROTAS: rota real pelas ruas. ESTIMADO: linha reta × fator (sem serviço ou acima de 1,2 s). */
+export type FonteDeslocamento = 'SERVICO_ROTAS' | 'ESTIMADO'
 
 export type MotivoInvalidez = 'INCOMPATIVEL' | 'FORA_DE_ALCANCE' | 'MANUTENCAO'
 
@@ -155,6 +156,19 @@ export interface Destino {
   localizacao: Coordenada
 }
 
+/** Assistente de voz: só entende pedidos de rota e de posto de recarga. */
+export type IntencaoVoz = 'IR_PARA_DESTINO' | 'RECOMENDAR_POSTO' | 'FORA_DO_ESCOPO' | 'NAO_ENTENDI'
+
+export interface RespostaAssistente {
+  intencao: IntencaoVoz
+  /** Lugares encontrados para o destino falado (o primeiro é o mais provável). */
+  destinos: Destino[]
+  /** Frase curta para o app falar em voz alta. Nunca traz números inventados. */
+  resposta: string
+  /** IA: entendido pelo ChatGPT. REGRAS: entendido por palavras-chave (sem IA ou com falha). */
+  fonte: 'IA' | 'REGRAS'
+}
+
 export interface SolicitacaoCadastroEstabelecimento {
   nomeEstabelecimento: string
   cnpj: string
@@ -187,4 +201,34 @@ export interface Metricas {
 export interface ErroApi {
   codigo: string
   mensagem: string
+}
+
+/** Rota detalhada até um posto (GET /rotas). */
+export interface RotaDetalhada {
+  distanciaKm: number
+  duracaoMin: number
+  /** Pontos [lat, lng] da linha da rota, na ordem do trajeto. */
+  geometria: [number, number][]
+  /** Instruções em ordem. Vazio quando a rota é estimada (linha reta). */
+  passos: PassoRota[]
+  fonte: FonteDeslocamento
+}
+
+export type Manobra =
+  | 'SIGA'
+  | 'ESQUERDA'
+  | 'DIREITA'
+  | 'LEVE_ESQUERDA'
+  | 'LEVE_DIREITA'
+  | 'ROTATORIA'
+  | 'RETORNO'
+  | 'CHEGADA'
+
+export interface PassoRota {
+  instrucao: string
+  distanciaM: number
+  rua: string | null
+  manobra: Manobra
+  /** Posição, em `geometria`, onde esta manobra acontece. */
+  inicio: number
 }

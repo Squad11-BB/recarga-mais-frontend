@@ -11,6 +11,8 @@ export type ModoTela = 'sobreMapa' | 'tela'
 
 /** Folga embaixo do mapa no celular, para a folha "Para onde?" não cobrir os postos. */
 const FOLGA_CELULAR: Record<ModoTela, number> = { sobreMapa: 250, tela: 40 }
+/** No celular, as telas sobre o mapa têm cartões no topo (busca, instrução de navegação). */
+const FOLGA_SUPERIOR_CELULAR: Record<ModoTela, number> = { sobreMapa: 190, tela: 60 }
 
 /**
  * Layout do app. No celular, o mapa ocupa a tela e as telas ficam por cima.
@@ -40,6 +42,7 @@ export function LayoutApp() {
           <MapaBase
             cena={cena}
             folgaInferior={painelDoCarro ? 40 : FOLGA_CELULAR[modo]}
+            folgaSuperior={painelDoCarro ? 60 : FOLGA_SUPERIOR_CELULAR[modo]}
             mostrarCentralizar={painelDoCarro || modo === 'sobreMapa'}
           />
           {painelDoCarro && (

@@ -110,6 +110,7 @@ export const USUARIOS: UsuarioSimulado[] = [
   { id: 'u-operador', nome: 'Paulo Rocha', email: 'operador@rede.com', senha: 'recarga123', papel: 'OPERADOR' },
 ]
 
+// Mesma lista de recarga-mais-backend/src/infrastructure/banco/semente.ts (coordenadas aproximadas).
 export const LUGARES: Destino[] = [
   { id: 'd-marco-zero', nome: 'Marco Zero', endereco: 'Praça Rio Branco · Bairro do Recife', localizacao: { lat: -8.0631, lng: -34.8711 } },
   { id: 'd-jaqueira', nome: 'Parque da Jaqueira', endereco: 'Av. Rui Barbosa · Jaqueira', localizacao: { lat: -8.0379, lng: -34.9035 } },
@@ -121,4 +122,32 @@ export const LUGARES: Destino[] = [
   { id: 'd-derby', nome: 'Praça do Derby', endereco: 'Derby', localizacao: { lat: -8.0571, lng: -34.8995 } },
   { id: 'd-casa-amarela', nome: 'Mercado de Casa Amarela', endereco: 'Casa Amarela', localizacao: { lat: -8.0287, lng: -34.9164 } },
   { id: 'd-piedade', nome: 'Praia de Piedade', endereco: 'Jaboatão dos Guararapes', localizacao: { lat: -8.1727, lng: -34.9142 } },
+  { id: 'd-paulista', nome: 'Praia de Paulista', endereco: 'Paulista', localizacao: { lat: -7.9409, lng: -34.8717 } },
+  { id: 'd-camaragibe', nome: 'Centro de Camaragibe', endereco: 'Camaragibe', localizacao: { lat: -8.0222, lng: -34.9806 } },
+  { id: 'd-shopping-recife', nome: 'Shopping Recife', endereco: 'Rua Padre Carapuceiro · Boa Viagem', localizacao: { lat: -8.1189, lng: -34.9049 } },
+  { id: 'd-riomar', nome: 'Shopping RioMar', endereco: 'Av. República do Líbano · Pina', localizacao: { lat: -8.0857, lng: -34.8946 } },
+  { id: 'd-tacaruna', nome: 'Shopping Tacaruna', endereco: 'Av. Gov. Agamenon Magalhães · Santo Amaro', localizacao: { lat: -8.0396, lng: -34.8716 } },
+  { id: 'd-plaza', nome: 'Shopping Plaza Casa Forte', endereco: 'Rua Dr. João Santos Filho · Parnamirim', localizacao: { lat: -8.037, lng: -34.9167 } },
+  { id: 'd-shopping-guararapes', nome: 'Shopping Guararapes', endereco: 'Av. Barreto de Menezes · Piedade', localizacao: { lat: -8.17, lng: -34.9219 } },
+  { id: 'd-dona-lindu', nome: 'Parque Dona Lindu', endereco: 'Av. Boa Viagem · Boa Viagem', localizacao: { lat: -8.1394, lng: -34.9006 } },
+  { id: 'd-cais-sertao', nome: 'Cais do Sertão', endereco: 'Av. Alfredo Lisboa · Bairro do Recife', localizacao: { lat: -8.0612, lng: -34.8702 } },
+  { id: 'd-brennand', nome: 'Instituto Ricardo Brennand', endereco: 'Alameda Antônio Brennand · Várzea', localizacao: { lat: -8.0434, lng: -34.9626 } },
+  { id: 'd-ilha-retiro', nome: 'Estádio Ilha do Retiro', endereco: 'Av. Abdias de Carvalho · Madalena', localizacao: { lat: -8.0627, lng: -34.9029 } },
+  { id: 'd-arena', nome: 'Arena de Pernambuco', endereco: 'São Lourenço da Mata', localizacao: { lat: -8.0401, lng: -35.0081 } },
+  { id: 'd-tip', nome: 'Rodoviária do Recife (TIP)', endereco: 'BR-232 · Curado', localizacao: { lat: -8.0722, lng: -34.9773 } },
 ]
+
+/** Só entram na busca: "recife antigo" acha o Marco Zero. */
+export const APELIDOS_LUGARES: Record<string, string> = {
+  'd-marco-zero': 'recife antigo',
+  'd-aeroporto': 'aeroporto internacional gilberto freyre guararapes',
+  'd-olinda': 'olinda centro historico',
+  'd-ufpe': 'universidade federal de pernambuco federal',
+  'd-riomar': 'rio mar riomar recife',
+  'd-plaza': 'plaza shopping',
+  'd-cais-sertao': 'museu',
+  'd-brennand': 'castelo museu brennand',
+  'd-ilha-retiro': 'sport',
+  'd-arena': 'estadio arena pernambuco',
+  'd-tip': 'terminal integrado de passageiros rodoviaria onibus',
+}

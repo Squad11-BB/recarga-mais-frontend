@@ -15,6 +15,8 @@ interface Props {
   className?: string
 }
 
+const CORES: Record<Tipo, string> = { aviso: estilos.amarelo, erro: estilos.vermelho, info: estilos.azul }
+
 const ICONES: Record<Tipo, ReactNode> = {
   aviso: <AlertTriangle aria-hidden size={22} />,
   erro: <AlertTriangle aria-hidden size={22} />,
@@ -24,7 +26,7 @@ const ICONES: Record<Tipo, ReactNode> = {
 /** Todo aviso tem ícone e texto, não só cor. */
 export function Aviso({ tipo = 'aviso', titulo, children, icone, acoes, anunciar = true, className }: Props) {
   return (
-    <div className={`${estilos.aviso} ${estilos[tipo]} ${className ?? ''}`} role={anunciar ? 'alert' : undefined}>
+    <div className={`${estilos.aviso} ${CORES[tipo]} ${className ?? ''}`} role={anunciar ? 'alert' : undefined}>
       <div className={estilos.topo}>
         <span className={estilos.icone}>{icone ?? ICONES[tipo]}</span>
         <div className={estilos.texto}>

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CircleUserRound, MapPinOff, RefreshCw } from 'lucide-react'
 import { Atalhos } from '../components/Atalhos'
@@ -16,6 +16,7 @@ import { useSessao } from '../features/sessao/sessao'
 import { useVeiculo } from '../features/veiculo/veiculo'
 import { minutos } from '../lib/formato'
 import { usePainelDoCarro } from '../lib/useMediaQuery'
+import { usandoServidorSimulado } from '../services/api'
 import estilos from './Mapa.module.css'
 
 /** Passo 1: o app abre direto no mapa e já mostra a melhor opção. */
@@ -43,6 +44,19 @@ export function Mapa() {
     // Recalcula quando a posição muda uns 100 m, o veículo muda ou a área de busca aumenta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chavePosicao, veiculo?.modeloId, veiculo?.nivelBateriaPct, raioKm])
+
+  // O serviço de rotas gratuito às vezes passa de 1,2 s e a primeira resposta sai estimada.
+  // O servidor termina o cálculo em segundo plano: uma nova tentativa, pouco depois, já vem
+  // com as rotas reais. Uma vez só por posição.
+  const estimada = recomendacao?.avisos.includes('DESLOCAMENTO_ESTIMADO') ?? false
+  const tentouDeNovo = useRef<string | null>(null)
+  useEffect(() => {
+    if (!estimada || usandoServidorSimulado || !chavePosicao || tentouDeNovo.current === chavePosicao) return
+    tentouDeNovo.current = chavePosicao
+    const relogio = setTimeout(() => void carregar(), 3000)
+    return () => clearTimeout(relogio)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estimada, chavePosicao])
 
   const melhor = recomendacao?.itens[0] ?? null
 

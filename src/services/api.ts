@@ -8,10 +8,13 @@ import type {
   PeriodoMetricas,
   PontoRecarga,
   Recomendacao,
+  RespostaAssistente,
   RespostaLogin,
+  RotaDetalhada,
   SolicitacaoCadastroEstabelecimento,
   SolicitacaoRecomendacao,
 } from './contratos'
+import { gravar, ler } from '../lib/armazenamento'
 import { pedir } from './http'
 import { criarApiSimulada } from './mock/servidor'
 
@@ -23,6 +26,12 @@ export interface Api {
   recomendar(pedido: SolicitacaoRecomendacao, sinal?: AbortSignal): Promise<Recomendacao>
   explicar(recomendacaoId: string, pontoId: string, sinal?: AbortSignal): Promise<Explicacao>
   buscarDestinos(texto: string, perto: Coordenada | null): Promise<Destino[]>
+  /** Rota pelas ruas até um posto, com a linha e as instruções. */
+  calcularRota(origem: Coordenada, destino: Coordenada, sinal?: AbortSignal): Promise<RotaDetalhada>
+  /** Pede ao servidor para adiantar os tempos de viagem até os postos próximos. Não espera o cálculo. */
+  prepararRotas(origem: Coordenada): Promise<void>
+  /** Assistente de voz: entende pedidos de rota e de posto a partir do texto falado. */
+  interpretarVoz(texto: string, sinal?: AbortSignal): Promise<RespostaAssistente>
   listarDestinosRecentes(token: string | null): Promise<Destino[]>
   salvarDestinoRecente(destino: Destino, token: string | null): Promise<void>
   reportarFila(pontoId: string, veiculosNaFila: number, token: string): Promise<void>
@@ -35,9 +44,17 @@ export interface Api {
 /** Limites de tempo definidos no documento (seção 4). */
 export const TEMPO_LIMITE = {
   RECOMENDACAO_MS: 2500,
-  EXPLICACAO_MS: 3000,
+  // O servidor responde com o texto padrão em até 3 s; o cliente espera um pouco mais por essa resposta.
+  EXPLICACAO_MS: 4500,
+  // O servidor usa o plano B por palavras-chave depois de 4 s.
+  ASSISTENTE_MS: 5500,
+  // O servidor desiste do serviço de rotas em 4 s e devolve a linha reta.
+  ROTA_MS: 6000,
   PADRAO_MS: 8000,
 }
+
+const CHAVE_RECENTES = 'recarga:destinos-recentes'
+const recentesLocais = () => ler<Destino[]>(CHAVE_RECENTES, [])
 
 function criarApiHttp(baseUrl: string): Api {
   return {
@@ -69,9 +86,30 @@ function criarApiHttp(baseUrl: string): Api {
       }
       return pedir(baseUrl, `/destinos?${busca}`)
     },
-    listarDestinosRecentes: (token) => pedir(baseUrl, '/destinos-recentes', { token }),
-    salvarDestinoRecente: (destino, token) =>
-      pedir(baseUrl, '/destinos-recentes', { metodo: 'POST', corpo: destino, token }),
+    calcularRota: (origem, destino, sinal) => {
+      const busca = new URLSearchParams({
+        origemLat: String(origem.lat),
+        origemLng: String(origem.lng),
+        destinoLat: String(destino.lat),
+        destinoLng: String(destino.lng),
+      })
+      return pedir(baseUrl, `/rotas?${busca}`, { sinal, tempoLimiteMs: TEMPO_LIMITE.ROTA_MS })
+    },
+    prepararRotas: (origem) => pedir(baseUrl, '/rotas/preparar', { metodo: 'POST', corpo: { origem } }),
+    interpretarVoz: (texto, sinal) =>
+      pedir(baseUrl, '/assistente/interpretar', {
+        metodo: 'POST',
+        corpo: { texto },
+        sinal,
+        tempoLimiteMs: TEMPO_LIMITE.ASSISTENTE_MS,
+      }),
+    // Convidado: os recentes ficam só no aparelho. Com conta, ficam no servidor.
+    listarDestinosRecentes: async (token) =>
+      token ? pedir<Destino[]>(baseUrl, '/destinos-recentes', { token }) : recentesLocais(),
+    salvarDestinoRecente: async (destino, token) => {
+      if (token) return pedir(baseUrl, '/destinos-recentes', { metodo: 'POST', corpo: destino, token })
+      gravar(CHAVE_RECENTES, [destino, ...recentesLocais().filter((d) => d.id !== destino.id)].slice(0, 3))
+    },
     reportarFila: (pontoId, veiculosNaFila, token) =>
       pedir(baseUrl, `/pontos/${pontoId}/relatos-fila`, { metodo: 'POST', corpo: { veiculosNaFila }, token }),
     solicitarCadastro: (dados) => pedir(baseUrl, '/solicitacoes-cadastro', { metodo: 'POST', corpo: dados }),

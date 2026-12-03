@@ -33,3 +33,24 @@
   font-weight: 700;
   color: var(--azul-texto);
 }
+
+.ouvindo p + p {
+  margin-top: 4px;
+}
+
+.transcricao {
+  font-size: var(--t-subtitulo);
+  font-weight: 800;
+  color: var(--texto);
+}
+
+.ouviu {
+  display: block;
+  margin-top: 4px;
+  color: var(--texto-secundario);
+}
+
+.dica {
+  font-size: var(--t-auxiliar);
+  color: var(--texto-secundario);
+}

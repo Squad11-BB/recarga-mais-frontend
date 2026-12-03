@@ -1,55 +1,187 @@
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { CornerUpRight, MapPinCheck } from 'lucide-react'
+import {
+  ArrowUp,
+  ArrowUpLeft,
+  ArrowUpRight,
+  CornerUpLeft,
+  CornerUpRight,
+  MapPinCheck,
+  RotateCw,
+  Undo2,
+} from 'lucide-react'
 import { Botao, BotaoLink } from '../components/Botao'
 import { useCenaMapa } from '../components/mapa/cena'
 import { useEmMovimento } from '../features/conducao/useEmMovimento'
 import { useLocalizacao } from '../features/localizacao/localizacao'
 import { useRecomendacao } from '../features/recomendacao/recomendacao'
+import { progressoNaRota, useRota } from '../features/rota/rotas'
+import { falar } from '../features/voz/fala'
 import { distanciaKm } from '../lib/geo'
 import { horaDaqui, km, minutos } from '../lib/formato'
+import { usePainelDoCarro } from '../lib/useMediaQuery'
+import type { Coordenada, Manobra } from '../services/contratos'
 import estilos from './Navegacao.module.css'
+
+/** Quantas manobras seguintes o painel do carro mostra, além da que está no topo. */
+const PASSOS_SEGUINTES = 4
 
 /** Distância que conta como "chegou". */
 const CHEGADA_KM = 0.08
+/** Mais longe que isso da linha da rota: o motorista saiu do caminho e a rota é recalculada. */
+const FORA_DA_ROTA_M = 150
+
+const ICONES: Record<Manobra, typeof ArrowUp> = {
+  SIGA: ArrowUp,
+  ESQUERDA: CornerUpLeft,
+  DIREITA: CornerUpRight,
+  LEVE_ESQUERDA: ArrowUpLeft,
+  LEVE_DIREITA: ArrowUpRight,
+  ROTATORIA: RotateCw,
+  RETORNO: Undo2,
+  CHEGADA: MapPinCheck,
+}
+
+function distanciaCurta(metros: number): string {
+  if (metros >= 1000) return km(metros / 1000)
+  return `${Math.max(10, Math.round(metros / 10) * 10)} m`
+}
 
 /**
  * Passo 5: rota, chegada e fila no posto.
- * Sem serviço de rotas, mostramos a distância restante até o posto,
- * recalculada a cada atualização do GPS.
+ * Com o serviço de rotas, segue o caminho pelas ruas e mostra a próxima curva.
+ * Sem ele, mostra a distância restante estimada até o posto.
  */
 export function Navegacao() {
   const { id = '' } = useParams()
   const navegar = useNavigate()
   const emMovimento = useEmMovimento()
+  const painelDoCarro = usePainelDoCarro()
   const { posicao } = useLocalizacao()
   const { itemDoPonto } = useRecomendacao()
   const item = itemDoPonto(id)
+  const destino = item?.ponto.localizacao ?? null
 
-  const restanteKm = item && posicao ? distanciaKm(posicao, item.ponto.localizacao) * 1.35 : (item?.distanciaKm ?? 0)
-  const proporcao = item && item.distanciaKm > 0 ? Math.min(1, restanteKm / item.distanciaKm) : 1
-  const restanteMin = item ? Math.max(1, Math.round(item.tempoDeslocamentoMin * proporcao)) : 0
-  const chegou = restanteKm <= CHEGADA_KM
+  // A rota é pedida a partir de onde o motorista estava; só muda se ele sair do caminho.
+  const [origemRota, setOrigemRota] = useState<Coordenada | null>(posicao)
+  const origem = origemRota ?? posicao
+  const rota = useRota(origem, destino)
+  const real = rota?.fonte === 'SERVICO_ROTAS' && rota.geometria.length > 1 ? rota : null
+  const progresso = real && posicao ? progressoNaRota(real, posicao) : null
+
+  // Fixa a origem quando a primeira posição chega. Depois, só recalcula se o motorista saiu do
+  // caminho e andou desde o último cálculo (GPS longe da rua não fica pedindo rota sem parar).
+  // (Ajuste de estado durante a renderização: para assim que origemRota passa a ser a posição.)
+  const foraDaRota = Boolean(progresso && progresso.foraDaRotaM > FORA_DA_ROTA_M)
+  if (posicao && (!origemRota || (foraDaRota && distanciaKm(posicao, origemRota) * 1000 > FORA_DA_ROTA_M))) {
+    setOrigemRota(posicao)
+  }
+
+  let restanteKm: number
+  let restanteMin: number
+  if (real && progresso) {
+    restanteKm = progresso.restanteKm
+    restanteMin = Math.max(1, Math.round(real.duracaoMin * Math.min(1, restanteKm / Math.max(real.distanciaKm, 0.1))))
+  } else {
+    restanteKm = item && posicao ? distanciaKm(posicao, item.ponto.localizacao) * 1.35 : (item?.distanciaKm ?? 0)
+    const proporcao = item && item.distanciaKm > 0 ? Math.min(1, restanteKm / item.distanciaKm) : 1
+    restanteMin = item ? Math.max(1, Math.round(item.tempoDeslocamentoMin * proporcao)) : 0
+  }
+  const chegou = Boolean(item && posicao && distanciaKm(posicao, item.ponto.localizacao) <= CHEGADA_KM)
+  const passo = !chegou ? (progresso?.proximoPasso ?? null) : null
+
+  // Fala a próxima instrução quando ela muda (e a chegada), respeitando o botão de silenciar.
+  const ultimaFalada = useRef<string | null>(null)
+  const falaDaVez = chegou ? `Você chegou a ${item?.ponto.nome ?? 'seu destino'}.` : passo?.instrucao
+  useEffect(() => {
+    if (!falaDaVez || falaDaVez === ultimaFalada.current) return
+    ultimaFalada.current = falaDaVez
+    falar(falaDaVez)
+  }, [falaDaVez])
+
+  // Desenha só o que falta: da posição atual até o fim da rota.
+  const geometria =
+    real && progresso && posicao
+      ? ([[posicao.lat, posicao.lng], ...real.geometria.slice(progresso.trecho + 1)] as [number, number][])
+      : undefined
 
   useCenaMapa({
     usuario: posicao,
-    rota: item && posicao ? { de: posicao, para: item.ponto.localizacao } : null,
+    rota: item && posicao ? { de: posicao, para: item.ponto.localizacao, geometria } : null,
     marcadores: item
-      ? [{ id: item.ponto.id, posicao: item.ponto.localizacao, nome: item.ponto.nome, destaque: true, etiqueta: item.ponto.nome }]
+      ? [
+          {
+            id: item.ponto.id,
+            posicao: item.ponto.localizacao,
+            nome: item.ponto.nome,
+            destaque: true,
+            etiqueta: item.ponto.nome,
+          },
+        ]
       : [],
     descricao: item ? `Navegando até ${item.ponto.nome}. Faltam ${km(restanteKm)}.` : 'Mapa',
   })
 
   if (!item) return <Navigate to="/mapa" replace />
 
+  const Icone = chegou ? MapPinCheck : passo ? ICONES[passo.manobra] : CornerUpRight
+  // As manobras depois da que está no topo.
+  const seguintes = !chegou && progresso ? progresso.proximos.slice(1, 1 + PASSOS_SEGUINTES) : []
+
   return (
     <div className={estilos.tela}>
       <h1 className="visualmente-oculto">Navegação até {item.ponto.nome}</h1>
-      <div className={estilos.instrucao} role="status" aria-live="polite">
-        {chegou ? <MapPinCheck aria-hidden size={44} /> : <CornerUpRight aria-hidden size={44} />}
-        <div>
-          <p className={`${estilos.distancia} numeros`}>{chegou ? 'Você chegou' : km(restanteKm)}</p>
-          <p className={estilos.rua}>{chegou ? item.ponto.nome : `até ${item.ponto.nome}`}</p>
+      <div className={estilos.topo}>
+        <div className={estilos.instrucao} role="status" aria-live="polite">
+          <Icone aria-hidden size={44} className={estilos.icone} />
+          <div>
+            {chegou ? (
+              <>
+                <p className={`${estilos.distancia} numeros`}>Você chegou</p>
+                <p className={estilos.rua}>{item.ponto.nome}</p>
+              </>
+            ) : passo && progresso ? (
+              <>
+                <p className={`${estilos.distancia} numeros`}>
+                  {passo.manobra === 'CHEGADA' ? km(restanteKm) : distanciaCurta(progresso.ateProximoPassoM)}
+                </p>
+                <p className={estilos.rua}>
+                  {passo.manobra === 'CHEGADA' ? `até ${item.ponto.nome}` : passo.instrucao}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className={`${estilos.distancia} numeros`}>{km(restanteKm)}</p>
+                <p className={estilos.rua}>até {item.ponto.nome}</p>
+              </>
+            )}
+          </div>
         </div>
+
+        {painelDoCarro && seguintes.length > 0 && (
+          <section className={estilos.proximos} aria-labelledby="titulo-proximos">
+            <h2 id="titulo-proximos" className={estilos.proximosTitulo}>
+              Próximos passos
+            </h2>
+            <ol className={estilos.lista}>
+              {seguintes.map(({ passo: p, ateM }) => {
+                const IconePasso = ICONES[p.manobra]
+                return (
+                  <li key={`${p.inicio}-${p.instrucao}`} className={estilos.passo}>
+                    <IconePasso aria-hidden size={30} className={estilos.passoIcone} />
+                    <span className={estilos.passoTexto}>{p.instrucao}</span>
+                    <span className={`${estilos.passoDistancia} numeros`}>em {distanciaCurta(ateM)}</span>
+                  </li>
+                )
+              })}
+            </ol>
+          </section>
+        )}
+        {!painelDoCarro && seguintes[0] && (
+          <p className={estilos.depois}>
+            Depois: {seguintes[0].passo.instrucao.charAt(0).toLowerCase() + seguintes[0].passo.instrucao.slice(1)}
+          </p>
+        )}
       </div>
 
       <div className={estilos.base}>
@@ -62,6 +194,7 @@ export function Navegacao() {
           <p className={estilos.fila}>
             Fila no posto: <strong className="numeros">{minutos(item.tempoEsperaMin)}</strong>
           </p>
+          {rota && !real && <p className={estilos.estimada}>Rota aproximada: o serviço de rotas não respondeu.</p>}
         </div>
 
         {emMovimento ? (

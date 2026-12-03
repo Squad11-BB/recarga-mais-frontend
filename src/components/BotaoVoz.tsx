@@ -54,7 +54,7 @@ export const BotaoVoz = forwardRef<HTMLInputElement, Props>(function BotaoVoz({ 
         type="button"
         className={`${estilos.mic} ${ouvindo ? estilos.ouvindo : ''}`}
         onClick={onFalar}
-        aria-label={ouvindo ? 'Ouvindo. Toque para parar' : 'Falar o destino'}
+        aria-label={ouvindo ? 'Ouvindo. Toque para terminar' : 'Falar o destino'}
         aria-pressed={ouvindo}
       >
         <Mic aria-hidden size={24} />

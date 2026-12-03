@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -45,37 +45,69 @@ const ICONE_ORIGEM = L.divIcon({
   iconAnchor: [8, 8],
 })
 
-/** Ajusta o enquadramento quando a cena muda. */
-function Enquadrar({ cena, folgaInferior }: { cena: CenaMapa; folgaInferior: number }) {
+/** Ajusta o enquadramento quando a cena muda e quando o mapa muda de tamanho. */
+function Enquadrar({
+  cena,
+  folgaInferior,
+  folgaSuperior,
+}: {
+  cena: CenaMapa
+  folgaInferior: number
+  folgaSuperior: number
+}) {
   const mapa = useMap()
   const chave = JSON.stringify([cena.usuario, cena.rota, cena.marcadores.map((m) => m.posicao)])
 
-  useEffect(() => {
-    const pontos: L.LatLngExpression[] = []
-    if (cena.rota) pontos.push(cena.rota.de, cena.rota.para)
-    else {
-      cena.marcadores.forEach((m) => pontos.push(m.posicao))
-      if (cena.usuario) pontos.push(cena.usuario)
+  // Guarda a versão mais recente do enquadramento para o observador de tamanho usar.
+  // `animar: false` na troca de tamanho: o Leaflet ignora um enquadramento pedido no meio da
+  // animação do anterior, e o mapa ficaria fora do lugar.
+  const ajustar = useRef((_animar: boolean) => {})
+  useLayoutEffect(() => {
+    ajustar.current = (animar) => {
+      // O tamanho guardado pelo Leaflet pode estar velho (o layout acabou de mudar).
+      mapa.invalidateSize({ pan: false })
+      const pontos: L.LatLngExpression[] = []
+      if (cena.rota) pontos.push(cena.rota.de, cena.rota.para, ...(cena.rota.geometria ?? []))
+      else {
+        cena.marcadores.forEach((m) => pontos.push(m.posicao))
+        if (cena.usuario) pontos.push(cena.usuario)
+      }
+      if (pontos.length === 0) {
+        mapa.setView(CENTRO_RECIFE, 13, { animate: animar })
+      } else if (pontos.length === 1) {
+        mapa.setView(pontos[0], 15, { animate: animar })
+      } else {
+        mapa.fitBounds(L.latLngBounds(pontos), {
+          paddingTopLeft: [40, folgaSuperior],
+          paddingBottomRight: [40, folgaInferior],
+          maxZoom: 15,
+          animate: animar,
+        })
+      }
     }
-    if (pontos.length === 0) {
-      mapa.setView(CENTRO_RECIFE, 13)
-    } else if (pontos.length === 1) {
-      mapa.setView(pontos[0], 15)
-    } else {
-      mapa.fitBounds(L.latLngBounds(pontos), {
-        paddingTopLeft: [40, 60],
-        paddingBottomRight: [40, folgaInferior],
-        maxZoom: 15,
-      })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapa, chave, folgaInferior])
+  })
 
-  // O tamanho do mapa muda quando o layout muda (celular ↔ painel do carro).
   useEffect(() => {
-    const observador = new ResizeObserver(() => mapa.invalidateSize())
+    ajustar.current(true)
+  }, [mapa, chave])
+
+  useEffect(() => {
+    ajustar.current(false)
+  }, [mapa, folgaInferior, folgaSuperior])
+
+  // O tamanho do mapa muda quando o layout muda (celular ↔ painel do carro): recalcula o tamanho
+  // e reenquadra, senão a rota fica fora da área visível (ou some, desenhada no tamanho antigo).
+  useEffect(() => {
+    let relogio: ReturnType<typeof setTimeout> | undefined
+    const observador = new ResizeObserver(() => {
+      clearTimeout(relogio)
+      relogio = setTimeout(() => ajustar.current(false), 100)
+    })
     observador.observe(mapa.getContainer())
-    return () => observador.disconnect()
+    return () => {
+      clearTimeout(relogio)
+      observador.disconnect()
+    }
   }, [mapa])
 
   return null
@@ -85,11 +117,16 @@ interface Props {
   cena: CenaMapa
   /** Espaço reservado embaixo para a folha "Para onde?" (celular). */
   folgaInferior?: number
+  /** Espaço reservado em cima (instrução de navegação, barra de busca no celular). */
+  folgaSuperior?: number
   mostrarCentralizar?: boolean
 }
 
-export function MapaBase({ cena, folgaInferior = 40, mostrarCentralizar = true }: Props) {
-  const rota = useMemo(() => (cena.rota ? curvaEntre(cena.rota.de, cena.rota.para) : null), [cena.rota])
+export function MapaBase({ cena, folgaInferior = 40, folgaSuperior = 60, mostrarCentralizar = true }: Props) {
+  const rota = useMemo(
+    () => (cena.rota ? (cena.rota.geometria ?? curvaEntre(cena.rota.de, cena.rota.para)) : null),
+    [cena.rota],
+  )
   const [mapa, setMapa] = useState<L.Map | null>(null)
 
   return (
@@ -125,7 +162,7 @@ export function MapaBase({ cena, folgaInferior = 40, mostrarCentralizar = true }
           {cena.usuario && !cena.rota && (
             <Marker position={cena.usuario} icon={ICONE_USUARIO} keyboard={false} interactive={false} />
           )}
-          <Enquadrar cena={cena} folgaInferior={folgaInferior} />
+          <Enquadrar cena={cena} folgaInferior={folgaInferior} folgaSuperior={folgaSuperior} />
         </MapContainer>
       </div>
       {cena.rotulo && !cena.esmaecido && <span className={estilos.rotulo}>{cena.rotulo}</span>}

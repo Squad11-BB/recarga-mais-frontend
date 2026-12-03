@@ -19,6 +19,10 @@
   box-shadow: var(--sombra-card);
 }
 
+.icone {
+  flex-shrink: 0;
+}
+
 .distancia {
   font-size: calc(var(--t-titulo) + 6px);
   font-weight: 800;
@@ -82,4 +86,82 @@
   .resumo {
     box-shadow: none;
   }
+}
+
+.estimada {
+  margin-top: var(--e1);
+  font-size: var(--t-auxiliar);
+  color: var(--texto-secundario, #5b6475);
+}
+
+.topo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+  min-height: 0;
+}
+
+/* Painel do carro: as manobras seguintes, legíveis de relance. */
+.proximos {
+  pointer-events: auto;
+  padding: var(--e3);
+  border-radius: var(--raio-card);
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  box-shadow: var(--sombra-card);
+  overflow-y: auto;
+}
+
+.proximosTitulo {
+  font-size: var(--t-auxiliar);
+  font-weight: 800;
+  color: var(--texto-secundario);
+  margin-bottom: var(--e1);
+}
+
+.lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.passo {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--e2);
+  padding: var(--e2) 0;
+  border-top: 1px solid var(--borda);
+}
+
+.passo:first-child {
+  border-top: 0;
+}
+
+.passoIcone {
+  color: var(--primaria);
+}
+
+.passoTexto {
+  font-weight: 700;
+  font-size: calc(var(--t-corpo) + 1px);
+  line-height: 1.25;
+}
+
+.passoDistancia {
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Celular: só a manobra seguinte, para não cobrir o mapa. */
+.depois {
+  pointer-events: auto;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: var(--e1) var(--e3);
+  border-radius: var(--raio-card);
+  background: var(--superficie);
+  box-shadow: var(--sombra-card);
+  font-weight: 700;
+  font-size: var(--t-auxiliar);
 }

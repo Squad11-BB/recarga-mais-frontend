@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Circle, Loader2, RefreshCw, RotateCw } from 'lucide-react'
 import { Aviso } from '../components/Aviso'
 import { Botao, BotaoLink } from '../components/Botao'
@@ -9,11 +9,14 @@ import { useCenaMapa } from '../components/mapa/cena'
 import { useLocalizacao } from '../features/localizacao/localizacao'
 import { RAIO_MAXIMO_KM, useRecomendacao } from '../features/recomendacao/recomendacao'
 import { useVeiculo } from '../features/veiculo/veiculo'
+import { falar } from '../features/voz/fala'
 import { km, minutos } from '../lib/formato'
 import { usePainelDoCarro } from '../lib/useMediaQuery'
 import { MENSAGENS_SEM_PONTOS } from '../features/recomendacao/mensagens'
+import type { Recomendacao } from '../services/contratos'
 import estilosTela from './Tela.module.css'
 import estilos from './Recomendacoes.module.css'
+import { useRota } from '../features/rota/rotas'
 
 const ETAPAS = ['Trajeto até os postos', 'Compatibilidade e alcance', 'Posto mais adequado (IA)']
 
@@ -67,12 +70,38 @@ function Carregando({ aoCancelar }: { aoCancelar(): void }) {
 }
 
 /** Passo 4 (IA): uma recomendação e o botão Ir agora. */
+/** Resumo falado da recomendação, só com os números do cálculo. */
+function resumoFalado(rec: Recomendacao): string {
+  const melhor = rec.itens[0]
+  if (!melhor) {
+    const m = MENSAGENS_SEM_PONTOS[rec.motivoSemPontos ?? 'NENHUM_PROXIMO']
+    return `${m.titulo}. ${m.texto}`
+  }
+  const abertura = rec.criterio === 'IA' && melhor.adequacao ? 'O mais adequado ao seu carro é' : 'A melhor opção é'
+  return `${abertura} ${melhor.ponto.nome}. ${melhor.tempoTotalMin} minutos no total, chegando com ${melhor.nivelChegadaPct} por cento de bateria. Toque em Ir agora para seguir.`
+}
+
 export function Recomendacoes() {
   const navegar = useNavigate()
   const painelDoCarro = usePainelDoCarro()
   const { posicao, consentimento, estadoGps } = useLocalizacao()
   const { veiculo } = useVeiculo()
   const { estado, recomendacao, erro, destino, carregar, cancelar, raioKm, ampliarBusca } = useRecomendacao()
+  const [params] = useSearchParams()
+  const porVoz = params.get('voz') === '1'
+  const ultimaFalada = useRef<string | null>(null)
+
+  // Pedido feito por voz: responde falando quando o cálculo termina (uma vez por recomendação).
+  useEffect(() => {
+    if (!porVoz) return
+    if (estado === 'pronto' && recomendacao && ultimaFalada.current !== recomendacao.id) {
+      ultimaFalada.current = recomendacao.id
+      falar(resumoFalado(recomendacao))
+    } else if (estado === 'erro' && ultimaFalada.current !== 'erro') {
+      ultimaFalada.current = 'erro'
+      falar('Não foi possível calcular agora. Tente de novo.')
+    }
+  }, [porVoz, estado, recomendacao])
   const [mostrarOutras, setMostrarOutras] = useState(false)
 
   // Toda vez que a tela abre, recalcula (destino ou dados podem ter mudado).
@@ -85,10 +114,13 @@ export function Recomendacoes() {
 
   const melhor = estado === 'pronto' ? (recomendacao?.itens[0] ?? null) : null
   const outras = recomendacao?.itens.slice(1, 3) ?? []
+  // Já busca a rota do melhor posto: aparece no mapa e a navegação abre sem esperar.
+  const rota = useRota(posicao, melhor?.ponto.localizacao ?? null)
+  const geometria = rota?.fonte === 'SERVICO_ROTAS' ? rota.geometria : undefined
 
   useCenaMapa({
     usuario: posicao,
-    rota: melhor && posicao ? { de: posicao, para: melhor.ponto.localizacao } : null,
+    rota: melhor && posicao ? { de: posicao, para: melhor.ponto.localizacao, geometria } : null,
     rotulo: melhor ? `${km(melhor.distanciaKm)} até o posto` : undefined,
     marcadores: melhor
       ? [

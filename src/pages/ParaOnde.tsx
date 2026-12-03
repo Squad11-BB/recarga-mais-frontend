@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, Lock } from 'lucide-react'
+import { ChevronLeft, Lock, MessageCircleQuestion } from 'lucide-react'
 import { Atalhos, ListaDestinos } from '../components/Atalhos'
 import { Aviso } from '../components/Aviso'
 import { BotaoVoz } from '../components/BotaoVoz'
@@ -9,11 +9,13 @@ import { useEmMovimento } from '../features/conducao/useEmMovimento'
 import { type Atalho, useDestinos } from '../features/destino/useDestinos'
 import { useLocalizacao } from '../features/localizacao/localizacao'
 import { useRecomendacao } from '../features/recomendacao/recomendacao'
+import { falar } from '../features/voz/fala'
 import { useReconhecimentoVoz } from '../features/voz/useReconhecimentoVoz'
 import { api } from '../services/api'
-import type { Destino } from '../services/contratos'
+import type { Destino, RespostaAssistente } from '../services/contratos'
 import estilosTela from './Tela.module.css'
 import estilos from './ParaOnde.module.css'
+import { usePrepararRotas } from '../features/rota/rotas'
 
 const NOMES_ATALHO: Record<Atalho, string> = { casa: 'Casa', trabalho: 'Trabalho' }
 
@@ -22,6 +24,9 @@ const NOMES_ATALHO: Record<Atalho, string> = { casa: 'Casa', trabalho: 'Trabalho
  * ?modo=origem: informar onde a pessoa está (sem GPS).
  * ?definir=casa|trabalho: escolher o endereço do atalho.
  * ?falar=1: já abre ouvindo.
+ *
+ * Voz: o navegador transcreve; o assistente (ChatGPT no servidor) entende se é um destino
+ * ou um pedido de posto; o app responde falando. Postos e tempos vêm sempre do motor.
  */
 export function ParaOnde() {
   const navegar = useNavigate()
@@ -36,7 +41,12 @@ export function ParaOnde() {
   const [texto, setTexto] = useState('')
   const [resultados, setResultados] = useState<Destino[]>([])
   const [buscando, setBuscando] = useState(false)
+  const [assistente, setAssistente] = useState<RespostaAssistente | null>(null)
+  const [interpretando, setInterpretando] = useState(false)
   const refCampo = useRef<HTMLInputElement>(null)
+
+  // Enquanto o motorista escolhe o destino, o servidor já calcula os tempos até os postos.
+  usePrepararRotas(posicao)
 
   useCenaMapa({
     usuario: posicao,
@@ -47,7 +57,7 @@ export function ParaOnde() {
   })
 
   const escolher = useCallback(
-    (destino: Destino) => {
+    (destino: Destino, porVoz = false) => {
       if (definir) {
         definirAtalho(definir, destino)
         setParams({}, { replace: true })
@@ -59,22 +69,54 @@ export function ParaOnde() {
       }
       void salvarRecente(destino)
       definirDestino(destino)
-      navegar('/recomendacoes')
+      // Vindo da voz, a tela de recomendações também responde falando.
+      navegar(porVoz ? '/recomendacoes?voz=1' : '/recomendacoes')
     },
     [definir, modoOrigem, definirAtalho, setParams, definirOrigemManual, salvarRecente, definirDestino, navegar],
   )
 
+  const somenteLugar = modoOrigem || definir !== null
+
   const voz = useReconhecimentoVoz(
     useCallback(
       async (falado: string) => {
-        setTexto(falado)
-        const achados = await api.buscarDestinos(falado, posicao).catch(() => [])
-        if (achados.length > 0) escolher(achados[0])
-        else voz.definirEstado('nao-entendi')
+        setInterpretando(true)
+        setAssistente(null)
+        let resposta: RespostaAssistente
+        try {
+          resposta = await api.interpretarVoz(falado)
+        } catch {
+          // Sem o assistente: tenta o texto falado direto como nome de lugar.
+          const achados = await api.buscarDestinos(falado, posicao).catch(() => [])
+          resposta = achados.length
+            ? { intencao: 'IR_PARA_DESTINO', destinos: achados, resposta: `Certo, ${achados[0].nome}.`, fonte: 'REGRAS' }
+            : { intencao: 'NAO_ENTENDI', destinos: [], resposta: 'Não entendi o destino.', fonte: 'REGRAS' }
+        } finally {
+          setInterpretando(false)
+        }
+
+        if (resposta.intencao === 'IR_PARA_DESTINO' && resposta.destinos[0]) {
+          const destino = resposta.destinos[0]
+          falar(somenteLugar ? `Certo, ${destino.nome}.` : resposta.resposta)
+          escolher(destino, true)
+          return
+        }
+        if (resposta.intencao === 'RECOMENDAR_POSTO' && !somenteLugar) {
+          falar(resposta.resposta)
+          definirDestino(null)
+          navegar('/recomendacoes?voz=1')
+          return
+        }
+        if (resposta.intencao === 'RECOMENDAR_POSTO') {
+          resposta = { ...resposta, intencao: 'NAO_ENTENDI', resposta: 'Diga o nome de um lugar.' }
+        }
+        setAssistente(resposta)
+        falar(resposta.resposta)
+        voz.definirEstado(resposta.intencao === 'FORA_DO_ESCOPO' ? 'parado' : 'nao-entendi')
       },
       // voz.definirEstado é estável (setState).
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [posicao, escolher],
+      [posicao, escolher, somenteLugar, definirDestino, navegar],
     ),
   )
 
@@ -134,7 +176,7 @@ export function ParaOnde() {
           <BotaoVoz
             ref={refCampo}
             ouvindo={voz.estado === 'ouvindo'}
-            onFalar={() => (voz.estado === 'ouvindo' ? voz.parar() : voz.ouvir())}
+            onFalar={() => (voz.estado === 'ouvindo' ? voz.concluir() : voz.ouvir())}
             campo={{
               valor: texto,
               onMudar: setTexto,
@@ -161,13 +203,30 @@ export function ParaOnde() {
       )}
 
       {voz.estado === 'ouvindo' && (
-        <p className={estilos.ouvindo} role="status">
-          Ouvindo… diga o destino
-        </p>
+        <div className={estilos.ouvindo} role="status">
+          <p>{somenteLugar ? 'Ouvindo… diga o lugar' : 'Ouvindo… diga o destino ou peça um posto'}</p>
+          {voz.parcial ? (
+            <p className={estilos.transcricao}>“{voz.parcial}”</p>
+          ) : (
+            <p className={estilos.dica}>Fale com calma. Quando terminar, toque no microfone ou fique em silêncio.</p>
+          )}
+        </div>
       )}
-      {voz.estado === 'nao-entendi' && (
-        <Aviso tipo="erro" titulo="Não entendi o destino">
-          Toque no microfone para tentar de novo ou escolha um atalho.
+      {interpretando && (
+        <div className={estilos.ouvindo} role="status">
+          <p>Entendendo o pedido…</p>
+          {voz.parcial && <p className={estilos.transcricao}>“{voz.parcial}”</p>}
+        </div>
+      )}
+      {assistente?.intencao === 'FORA_DO_ESCOPO' && voz.estado !== 'ouvindo' && (
+        <Aviso tipo="info" titulo="Só ajudo com rotas e postos" icone={<MessageCircleQuestion aria-hidden size={22} />}>
+          {assistente.resposta}
+        </Aviso>
+      )}
+      {voz.estado === 'nao-entendi' && !interpretando && (
+        <Aviso tipo="erro" titulo={somenteLugar ? 'Não entendi o lugar' : 'Não entendi o destino'}>
+          {assistente?.resposta ?? 'Toque no microfone para tentar de novo ou escolha um atalho.'}
+          {voz.parcial && <span className={estilos.ouviu}>Ouvi: “{voz.parcial}”</span>}
         </Aviso>
       )}
       {voz.estado === 'sem-permissao' && (

@@ -73,7 +73,8 @@ export async function pedir<T>(baseUrl: string, caminho: string, opcoes: OpcoesP
         resposta.status,
       )
     }
-    if (resposta.status === 204) return undefined as T
+    // 202 (aceito, segue em segundo plano) e 204 (sem conteúdo) não têm corpo.
+    if (resposta.status === 204 || resposta.status === 202) return undefined as T
     return (await resposta.json()) as T
   } catch (erro) {
     if (erro instanceof FalhaApi) throw erro

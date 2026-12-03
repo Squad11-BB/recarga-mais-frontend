@@ -3,20 +3,24 @@
 
 import type { Api } from '../api'
 import type {
+  Coordenada,
   Destino,
   Explicacao,
   ItemRecomendacao,
   Metricas,
   PeriodoMetricas,
   Recomendacao,
+  RespostaAssistente,
   RespostaLogin,
+  RotaDetalhada,
   SolicitacaoRecomendacao,
   Usuario,
 } from '../contratos'
 import { CODIGOS, FalhaApi } from '../http'
 import { distanciaKm } from '../../lib/geo'
-import { LUGARES, MODELOS, PONTOS_DO_ADMIN, USUARIOS, criarPontos } from './dados'
+import { APELIDOS_LUGARES, LUGARES, MODELOS, PONTOS_DO_ADMIN, USUARIOS, criarPontos } from './dados'
 import { flagAtiva } from './flags'
+import { interpretarPorRegras, normalizarBusca as normalizar } from './assistente'
 import { ranquearPorAdequacao } from './adequacao'
 import { avaliarPonto, esperaInformada, ranquear } from './motor'
 
@@ -144,7 +148,7 @@ export function criarApiSimulada(): Api {
       const recomendacao: Recomendacao = {
         id: `r-${novoId()}`,
         geradaEm: agora.toISOString(),
-        fonteDeslocamento: falhaMaps ? 'ESTIMADO' : 'GOOGLE',
+        fonteDeslocamento: falhaMaps ? 'ESTIMADO' : 'SERVICO_ROTAS',
         criterio: falhaIA ? 'TEMPO_TOTAL' : 'IA',
         avisos: [
           ...(falhaIA && aprovados.length > 0 ? (['IA_INDISPONIVEL'] as const) : []),
@@ -171,13 +175,42 @@ export function criarApiSimulada(): Api {
       return { texto: textoDaIA(item), geradoPorIA: true }
     },
 
+    // O servidor simulado não tem serviço de rotas: devolve a rota estimada, como o backend sem ORS_API_KEY.
+    async calcularRota(origem, destino, sinal): Promise<RotaDetalhada> {
+      await esperar(sorteio(150, 300), sinal)
+      const { distanciaKm: km, duracaoMin } = rotaEstimada(origem, destino, 28)
+      return {
+        distanciaKm: Math.round(km * 10) / 10,
+        duracaoMin: Math.round(duracaoMin),
+        geometria: [
+          [origem.lat, origem.lng],
+          [destino.lat, destino.lng],
+        ],
+        passos: [],
+        fonte: 'ESTIMADO',
+      }
+    },
+
+    async prepararRotas() {},
+
     async buscarDestinos(texto, perto) {
       await esperar(sorteio(150, 300))
-      const termo = normalizar(texto)
-      if (!termo) return []
-      const achados = LUGARES.filter((l) => normalizar(`${l.nome} ${l.endereco}`).includes(termo))
-      if (perto) achados.sort((a, b) => distanciaKm(perto, a.localizacao) - distanciaKm(perto, b.localizacao))
-      return achados.slice(0, 6)
+      return buscarLugares(texto, perto)
+    },
+
+    async interpretarVoz(texto, sinal): Promise<RespostaAssistente> {
+      await esperar(sorteio(300, 600), sinal)
+      const i = interpretarPorRegras(texto)
+      const postos: RespostaAssistente = { intencao: 'RECOMENDAR_POSTO', destinos: [], resposta: FRASES.postos, fonte: 'REGRAS' }
+      if (i.intencao === 'RECOMENDAR_POSTO') return postos
+      if (i.intencao !== 'IR_PARA_DESTINO') return { intencao: 'NAO_ENTENDI', destinos: [], resposta: FRASES.naoEntendi, fonte: 'REGRAS' }
+      const destinos = buscarLugares(i.destino ?? '', null)
+      if (destinos.length > 0) {
+        return { intencao: 'IR_PARA_DESTINO', destinos, resposta: FRASES.destino(destinos[0].nome), fonte: 'REGRAS' }
+      }
+      if (i.seNaoAchar === 'RECOMENDAR_POSTO') return postos
+      if (i.seNaoAchar === 'FORA_DO_ESCOPO') return { intencao: 'FORA_DO_ESCOPO', destinos: [], resposta: FRASES.foraDoEscopo, fonte: 'REGRAS' }
+      return { intencao: 'NAO_ENTENDI', destinos: [], resposta: FRASES.destinoNaoEncontrado, fonte: 'REGRAS' }
     },
 
     async listarDestinosRecentes() {
@@ -234,12 +267,30 @@ export function criarApiSimulada(): Api {
   }
 }
 
-function normalizar(texto: string): string {
-  return texto
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase()
-    .trim()
+// Mesmas frases de recarga-mais-backend/src/application/ServicoAssistente.ts.
+const FRASES = {
+  postos: 'Certo, vou procurar o melhor posto para o seu carro.',
+  destino: (nome: string) => `Certo, ${nome}. Vou procurar o melhor posto para você.`,
+  destinoNaoEncontrado: 'Não encontrei esse destino. Fale de novo ou escolha um atalho.',
+  foraDoEscopo: 'Posso ajudar só com rotas e postos de recarga. Diga para onde você vai ou peça um posto.',
+  naoEntendi: 'Não entendi. Diga para onde você vai ou peça um posto de recarga.',
+}
+
+const PALAVRAS_VAZIAS = new Set(['da', 'de', 'do', 'das', 'dos', 'em', 'no', 'na', 'ao', 'um', 'uma', 'por', 'favor'])
+
+/** Mesma busca do backend: toda palavra relevante precisa aparecer; quem tem as palavras no nome vem primeiro. */
+function buscarLugares(texto: string, perto: Coordenada | null): Destino[] {
+  const palavras = normalizar(texto)
+    .replace(/[%_.,!?;:"']/g, ' ')
+    .split(/\s+/)
+    .filter((p) => p.length >= 2 && !PALAVRAS_VAZIAS.has(p))
+    .slice(0, 6)
+  if (palavras.length === 0) return []
+  const busca = (l: Destino) => normalizar(`${l.nome} ${l.endereco} ${APELIDOS_LUGARES[l.id] ?? ''}`)
+  const pontuar = (l: Destino) => palavras.filter((p) => normalizar(l.nome).includes(p)).length
+  return LUGARES.filter((l) => palavras.every((p) => busca(l).includes(p)))
+    .sort((a, b) => pontuar(b) - pontuar(a) || (perto ? distanciaKm(perto, a.localizacao) - distanciaKm(perto, b.localizacao) : 0))
+    .slice(0, 6)
 }
 
 function lerRecentes(): Destino[] {

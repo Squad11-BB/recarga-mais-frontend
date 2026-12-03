@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import type { Coordenada } from '../../services/contratos'
@@ -24,24 +24,36 @@ const ORIGEM = L.divIcon({
 })
 
 /** Enquadra origem e destino depois que o mapa ganha tamanho. */
-function Enquadrar({ de, para }: { de: Coordenada | null; para: Coordenada }) {
+function Enquadrar({ de, para, linha }: { de: Coordenada | null; para: Coordenada; linha: [number, number][] }) {
   const mapa = useMap()
   useEffect(() => {
     const ajustar = () => {
       mapa.invalidateSize()
-      if (de) mapa.fitBounds(L.latLngBounds([de, para]), { padding: [20, 20], maxZoom: 16 })
+      if (de) mapa.fitBounds(L.latLngBounds([de, para, ...linha]), { padding: [20, 20], maxZoom: 16 })
       else mapa.setView(para, 15)
     }
     ajustar()
     const observador = new ResizeObserver(ajustar)
     observador.observe(mapa.getContainer())
     return () => observador.disconnect()
-  }, [mapa, de, para])
+  }, [mapa, de, para, linha])
   return null
 }
 
 /** Mapa pequeno e estático com o trajeto até o posto (tela de detalhe). */
-export function MapaMini({ de, para, descricao }: { de: Coordenada | null; para: Coordenada; descricao: string }) {
+export function MapaMini({
+  de,
+  para,
+  descricao,
+  geometria,
+}: {
+  de: Coordenada | null
+  para: Coordenada
+  descricao: string
+  /** Rota pelas ruas. Sem ela, desenha uma curva ilustrativa. */
+  geometria?: [number, number][]
+}) {
+  const linha = useMemo(() => (de ? (geometria ?? curvaEntre(de, para)) : []), [de, para, geometria])
   return (
     <div role="img" aria-label={descricao} style={{ height: 120, borderRadius: 16, overflow: 'hidden' }}>
       <MapContainer
@@ -60,12 +72,12 @@ export function MapaMini({ de, para, descricao }: { de: Coordenada | null; para:
         <TileLayer url={URL_TILES} />
         {de && (
           <>
-            <Polyline positions={curvaEntre(de, para)} pathOptions={{ color: '#505EFC', weight: 5 }} />
+            <Polyline positions={linha} pathOptions={{ color: '#505EFC', weight: 5 }} />
             <Marker position={de} icon={ORIGEM} interactive={false} keyboard={false} />
           </>
         )}
         <Marker position={para} icon={PIN} interactive={false} keyboard={false} />
-        <Enquadrar de={de} para={para} />
+        <Enquadrar de={de} para={para} linha={linha} />
       </MapContainer>
     </div>
   )

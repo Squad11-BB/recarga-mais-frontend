@@ -7,30 +7,30 @@
   border: 1.5px solid;
 }
 
-.aviso.aviso {
+.amarelo {
   background: var(--aviso-fundo);
   border-color: var(--aviso-borda);
 }
 
-.aviso.aviso .icone {
+.amarelo .icone {
   color: var(--aviso);
 }
 
-.erro {
+.vermelho {
   background: var(--erro-fundo);
   border-color: var(--erro);
 }
 
-.erro .icone {
+.vermelho .icone {
   color: var(--erro);
 }
 
-.info {
+.azul {
   background: var(--azul-claro);
   border-color: #c4caff;
 }
 
-.info .icone {
+.azul .icone {
   color: var(--azul-texto);
 }
 
