@@ -2,10 +2,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { LocateFixed } from 'lucide-react'
+import { LocateFixed, Route } from 'lucide-react'
 import { CENTRO_RECIFE } from '../../services/mock/dados'
 import { curvaEntre } from '../../lib/geo'
-import type { CenaMapa } from './cena'
+import type { CenaMapa, EstadoTrajeto } from './cena'
+import { AVISO_TRAJETO } from '../../features/rota/rotas'
 import estilos from './MapaBase.module.css'
 
 const URL_TILES =
@@ -128,6 +129,11 @@ export function MapaBase({ cena, folgaInferior = 40, folgaSuperior = 60, mostrar
     [cena.rota],
   )
   const [mapa, setMapa] = useState<L.Map | null>(null)
+  const estado: EstadoTrajeto | null = cena.rota
+    ? (cena.rota.estado ?? (cena.rota.geometria ? 'REAL' : 'CALCULANDO'))
+    : null
+  const tracejada = estado !== null && estado !== 'REAL'
+  const aviso = tracejada && cena.rota?.avisoNoMapa !== false ? AVISO_TRAJETO[estado as Exclude<EstadoTrajeto, 'REAL'>] : null
 
   return (
     <div className={`${estilos.mapa} ${cena.esmaecido ? estilos.esmaecido : ''}`}>
@@ -144,8 +150,18 @@ export function MapaBase({ cena, folgaInferior = 40, folgaSuperior = 60, mostrar
           <TileLayer url={URL_TILES} attribution={ATRIBUICAO} maxZoom={19} />
           {rota && (
             <>
-              <Polyline positions={rota} pathOptions={{ color: '#ffffff', weight: 12, opacity: 0.9 }} />
-              <Polyline positions={rota} pathOptions={{ color: '#505EFC', weight: 7, lineCap: 'round' }} />
+              {tracejada ? (
+                // Sem rota pelas ruas: tracejado, para não parecer um caminho de verdade.
+                <>
+                  <Polyline key="contorno-aprox" positions={rota} pathOptions={{ color: '#ffffff', weight: 9, opacity: 0.7, dashArray: '1 14', lineCap: 'round' }} />
+                  <Polyline key="linha-aprox" positions={rota} pathOptions={{ color: '#505EFC', weight: 5, opacity: 0.85, dashArray: '1 14', lineCap: 'round' }} />
+                </>
+              ) : (
+                <>
+                  <Polyline key="contorno" positions={rota} pathOptions={{ color: '#ffffff', weight: 12, opacity: 0.9 }} />
+                  <Polyline key="linha" positions={rota} pathOptions={{ color: '#505EFC', weight: 7, lineCap: 'round' }} />
+                </>
+              )}
               <Marker position={rota[0]} icon={ICONE_ORIGEM} keyboard={false} interactive={false} />
             </>
           )}
@@ -166,6 +182,12 @@ export function MapaBase({ cena, folgaInferior = 40, folgaSuperior = 60, mostrar
         </MapContainer>
       </div>
       {cena.rotulo && !cena.esmaecido && <span className={estilos.rotulo}>{cena.rotulo}</span>}
+      {aviso && !cena.esmaecido && (
+        <span role="status" className={estilos.avisoRota} style={{ top: folgaSuperior + 8 }}>
+          <Route aria-hidden size={16} />
+          {aviso}
+        </span>
+      )}
       {mostrarCentralizar && !cena.esmaecido && (
         <button
           type="button"

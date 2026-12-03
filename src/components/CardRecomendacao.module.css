@@ -130,3 +130,26 @@
 .adequacao strong {
   color: var(--texto);
 }
+
+/* US44: bateria baixa. Ícone e texto, não só a cor. */
+.bateriaBaixa {
+  border-color: var(--aviso-borda);
+}
+
+.avisoBateria {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: calc(var(--e3) * -1) calc(var(--e3) * -1) 0;
+  padding: 10px var(--e3);
+  border-radius: calc(var(--raio-card) - 2px) calc(var(--raio-card) - 2px) 0 0;
+  background: var(--aviso-fundo);
+  color: var(--aviso);
+  font-weight: 700;
+  font-size: var(--t-auxiliar);
+  line-height: 1.3;
+}
+
+.avisoBateria svg {
+  flex: none;
+}

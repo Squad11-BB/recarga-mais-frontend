@@ -1,4 +1,5 @@
-import { Zap } from 'lucide-react'
+import { BatteryWarning, Zap } from 'lucide-react'
+import { bateriaBaixa } from '../features/veiculo/bateriaBaixa'
 import { Link } from 'react-router-dom'
 import { useVeiculo } from '../features/veiculo/veiculo'
 import estilos from './ChipBateria.module.css'
@@ -7,13 +8,15 @@ import estilos from './ChipBateria.module.css'
 export function ChipBateria({ expandido = false }: { expandido?: boolean }) {
   const { veiculo, autonomiaKm } = useVeiculo()
   if (!veiculo) return null
-  const rotulo = `Bateria em ${veiculo.nivelBateriaPct}%, autonomia de cerca de ${autonomiaKm} km. Alterar veículo`
+  const baixa = bateriaBaixa(veiculo.nivelBateriaPct)
+  const Icone = baixa ? BatteryWarning : Zap
+  const rotulo = `${baixa ? 'Bateria baixa. ' : ''}Bateria em ${veiculo.nivelBateriaPct}%, autonomia de cerca de ${autonomiaKm} km. Alterar veículo`
 
   if (expandido) {
     return (
-      <Link to="/veiculo" className={`${estilos.chip} ${estilos.expandido}`} aria-label={rotulo}>
+      <Link to="/veiculo" className={`${estilos.chip} ${estilos.expandido} ${baixa ? estilos.baixa : ''}`} aria-label={rotulo}>
         <span className={estilos.linha}>
-          <Zap aria-hidden size={28} className={estilos.raio} />
+          <Icone aria-hidden size={28} className={estilos.raio} />
           <strong className={`${estilos.pct} numeros`}>{veiculo.nivelBateriaPct}%</strong>
           <span className={estilos.autonomia}>
             <small>Autonomia</small>
@@ -28,8 +31,8 @@ export function ChipBateria({ expandido = false }: { expandido?: boolean }) {
   }
 
   return (
-    <Link to="/veiculo" className={estilos.chip} aria-label={rotulo}>
-      <Zap aria-hidden size={18} className={estilos.raio} />
+    <Link to="/veiculo" className={`${estilos.chip} ${baixa ? estilos.baixa : ''}`} aria-label={rotulo}>
+      <Icone aria-hidden size={18} className={estilos.raio} />
       <strong className="numeros">{veiculo.nivelBateriaPct}%</strong>
       <span className={`${estilos.km} numeros`}>· {autonomiaKm} km</span>
     </Link>

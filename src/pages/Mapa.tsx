@@ -14,6 +14,8 @@ import { RAIO_MAXIMO_KM, useRecomendacao } from '../features/recomendacao/recome
 import { MENSAGENS_SEM_PONTOS } from '../features/recomendacao/mensagens'
 import { useSessao } from '../features/sessao/sessao'
 import { useVeiculo } from '../features/veiculo/veiculo'
+import { avisoBateriaBaixa } from '../features/veiculo/bateriaBaixa'
+import { falar } from '../features/voz/fala'
 import { minutos } from '../lib/formato'
 import { usePainelDoCarro } from '../lib/useMediaQuery'
 import { usandoServidorSimulado } from '../services/api'
@@ -59,11 +61,21 @@ export function Mapa() {
   }, [estimada, chavePosicao])
 
   const melhor = recomendacao?.itens[0] ?? null
+  const aviso = veiculo && estado === 'pronto' ? avisoBateriaBaixa(veiculo.nivelBateriaPct, melhor) : null
+
+  // US44: fala a sugestão uma vez por posto indicado (o texto fica na tela; o som respeita o silenciar).
+  const avisoFalado = useRef<string | null>(null)
+  useEffect(() => {
+    if (!aviso || !melhor || avisoFalado.current === melhor.ponto.id) return
+    avisoFalado.current = melhor.ponto.id
+    falar(aviso.fala)
+  }, [aviso, melhor])
 
   useCenaMapa({
     usuario: posicao,
     rota: null,
-    rotulo: 'Postos próximos',
+    // Etiqueta do painel do carro; no celular, ficaria escondida atrás do chip da bateria.
+    rotulo: painelDoCarro ? 'Postos próximos' : undefined,
     marcadores: (recomendacao?.itens ?? []).slice(0, 6).map((item, i) => ({
       id: item.ponto.id,
       posicao: item.ponto.localizacao,
@@ -130,7 +142,7 @@ export function Mapa() {
       </Aviso>
     )
   } else if (melhor) {
-    conteudoCard = <CardMelhorAgora item={melhor} criterio={recomendacao!.criterio} />
+    conteudoCard = <CardMelhorAgora item={melhor} criterio={recomendacao!.criterio} avisoBateria={aviso?.texto} />
   } else if (recomendacao?.motivoSemPontos && estado === 'pronto') {
     const mensagem = MENSAGENS_SEM_PONTOS[recomendacao.motivoSemPontos]
     conteudoCard = (

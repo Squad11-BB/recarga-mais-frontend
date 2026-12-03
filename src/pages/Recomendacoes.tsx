@@ -16,7 +16,7 @@ import { MENSAGENS_SEM_PONTOS } from '../features/recomendacao/mensagens'
 import type { Recomendacao } from '../services/contratos'
 import estilosTela from './Tela.module.css'
 import estilos from './Recomendacoes.module.css'
-import { useRota } from '../features/rota/rotas'
+import { estadoDoTrajeto, useRota } from '../features/rota/rotas'
 
 const ETAPAS = ['Trajeto até os postos', 'Compatibilidade e alcance', 'Posto mais adequado (IA)']
 
@@ -116,11 +116,12 @@ export function Recomendacoes() {
   const outras = recomendacao?.itens.slice(1, 3) ?? []
   // Já busca a rota do melhor posto: aparece no mapa e a navegação abre sem esperar.
   const rota = useRota(posicao, melhor?.ponto.localizacao ?? null)
-  const geometria = rota?.fonte === 'SERVICO_ROTAS' ? rota.geometria : undefined
+  const trajeto = estadoDoTrajeto(rota)
+  const geometria = trajeto === 'REAL' ? rota!.geometria : undefined
 
   useCenaMapa({
     usuario: posicao,
-    rota: melhor && posicao ? { de: posicao, para: melhor.ponto.localizacao, geometria } : null,
+    rota: melhor && posicao ? { de: posicao, para: melhor.ponto.localizacao, geometria, estado: trajeto } : null,
     rotulo: melhor ? `${km(melhor.distanciaKm)} até o posto` : undefined,
     marcadores: melhor
       ? [

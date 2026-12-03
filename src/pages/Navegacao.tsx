@@ -11,11 +11,13 @@ import {
   Undo2,
 } from 'lucide-react'
 import { Botao, BotaoLink } from '../components/Botao'
+import { PerguntaAjudou } from '../components/PerguntaAjudou'
+import { jaAvaliada, responderAvaliacao } from '../features/recomendacao/avaliacao'
 import { useCenaMapa } from '../components/mapa/cena'
 import { useEmMovimento } from '../features/conducao/useEmMovimento'
 import { useLocalizacao } from '../features/localizacao/localizacao'
 import { useRecomendacao } from '../features/recomendacao/recomendacao'
-import { progressoNaRota, useRota } from '../features/rota/rotas'
+import { estadoDoTrajeto, progressoNaRota, useRota } from '../features/rota/rotas'
 import { falar } from '../features/voz/fala'
 import { distanciaKm } from '../lib/geo'
 import { horaDaqui, km, minutos } from '../lib/formato'
@@ -28,6 +30,8 @@ const PASSOS_SEGUINTES = 4
 
 /** Distância que conta como "chegou". */
 const CHEGADA_KM = 0.08
+/** US39: ao encerrar, só pergunta se a viagem aconteceu (andou pelo menos isso desde o início). */
+const VIAGEM_MINIMA_KM = 0.3
 /** Mais longe que isso da linha da rota: o motorista saiu do caminho e a rota é recalculada. */
 const FORA_DA_ROTA_M = 150
 
@@ -55,10 +59,15 @@ function distanciaCurta(metros: number): string {
 export function Navegacao() {
   const { id = '' } = useParams()
   const navegar = useNavigate()
+  // US39: estado da pergunta "A recomendação ajudou?" nesta navegação.
+  const [avaliacao, setAvaliacao] = useState<'pendente' | 'respondeu' | 'pulou'>('pendente')
+  const [encerrando, setEncerrando] = useState(false)
   const emMovimento = useEmMovimento()
   const painelDoCarro = usePainelDoCarro()
   const { posicao } = useLocalizacao()
-  const { itemDoPonto } = useRecomendacao()
+  // Onde a navegação começou (a origem da rota muda quando o motorista sai do caminho; esta não).
+  const [inicioViagem, setInicioViagem] = useState<Coordenada | null>(posicao)
+  const { recomendacao, itemDoPonto } = useRecomendacao()
   const item = itemDoPonto(id)
   const destino = item?.ponto.localizacao ?? null
 
@@ -73,6 +82,7 @@ export function Navegacao() {
   // caminho e andou desde o último cálculo (GPS longe da rua não fica pedindo rota sem parar).
   // (Ajuste de estado durante a renderização: para assim que origemRota passa a ser a posição.)
   const foraDaRota = Boolean(progresso && progresso.foraDaRotaM > FORA_DA_ROTA_M)
+  if (posicao && !inicioViagem) setInicioViagem(posicao)
   if (posicao && (!origemRota || (foraDaRota && distanciaKm(posicao, origemRota) * 1000 > FORA_DA_ROTA_M))) {
     setOrigemRota(posicao)
   }
@@ -107,7 +117,9 @@ export function Navegacao() {
 
   useCenaMapa({
     usuario: posicao,
-    rota: item && posicao ? { de: posicao, para: item.ponto.localizacao, geometria } : null,
+    rota: item && posicao
+      ? { de: posicao, para: item.ponto.localizacao, geometria, estado: estadoDoTrajeto(rota), avisoNoMapa: false }
+      : null,
     marcadores: item
       ? [
           {
@@ -123,6 +135,24 @@ export function Navegacao() {
   })
 
   if (!item) return <Navigate to="/mapa" replace />
+
+  // US39: pergunta ao chegar ou ao encerrar a rota, uma vez por recomendação.
+  const viajou = Boolean(posicao && inicioViagem && distanciaKm(posicao, inicioViagem) >= VIAGEM_MINIMA_KM)
+  const podePerguntar = Boolean(
+    recomendacao && avaliacao === 'pendente' && !jaAvaliada(recomendacao.id) && (chegou || viajou),
+  )
+  // Depois de responder, o cartão fica para mostrar o "Obrigado".
+  const mostrarPergunta = (chegou || encerrando) && (podePerguntar || avaliacao === 'respondeu')
+  const responder = (ajudou: boolean | null) => {
+    if (recomendacao) responderAvaliacao(recomendacao.id, item.ponto.id, ajudou)
+    setAvaliacao(ajudou === null ? 'pulou' : 'respondeu')
+    // Encerrando: depois da resposta, volta ao mapa (com tempo de ler o "Obrigado").
+    if (encerrando) setTimeout(() => navegar('/mapa', { replace: true }), ajudou === null ? 0 : 1200)
+  }
+  const encerrar = () => {
+    if (podePerguntar) setEncerrando(true)
+    else navegar('/mapa', { replace: true })
+  }
 
   const Icone = chegou ? MapPinCheck : passo ? ICONES[passo.manobra] : CornerUpRight
   // As manobras depois da que está no topo.
@@ -206,9 +236,14 @@ export function Navegacao() {
             Reportar fila
           </BotaoLink>
         )}
-        <Botao variante="secundario" onClick={() => navegar('/mapa', { replace: true })}>
-          Encerrar rota
-        </Botao>
+        {mostrarPergunta && (
+          <PerguntaAjudou aoResponder={responder} textoPular={encerrando ? 'Agora não, encerrar' : 'Agora não'} />
+        )}
+        {!encerrando && (
+          <Botao variante="secundario" onClick={encerrar}>
+            Encerrar rota
+          </Botao>
+        )}
       </div>
     </div>
   )

@@ -74,6 +74,15 @@ export function Metricas() {
               <span>Relatos de fila</span>
               <strong className="numeros">{dados?.relatosDeFila ?? '–'}</strong>
             </div>
+            <div className={estilosPainel.estatistica}>
+              <span>Recomendação ajudou</span>
+              <strong className="numeros">{dados ? percentualAjudou(dados.avaliacoes) : '–'}</strong>
+              {dados && (
+                <small className="numeros">
+                  {dados.avaliacoes.ajudou} de {dados.avaliacoes.ajudou + dados.avaliacoes.naoAjudou} respostas
+                </small>
+              )}
+            </div>
           </div>
 
           <div className={estilos.grade}>
@@ -125,4 +134,10 @@ export function Metricas() {
       )}
     </>
   )
+}
+
+/** US39: parte das respostas em que a recomendação ajudou. */
+function percentualAjudou({ ajudou, naoAjudou }: { ajudou: number; naoAjudou: number }): string {
+  const total = ajudou + naoAjudou
+  return total === 0 ? 'Sem respostas' : `${Math.round((100 * ajudou) / total)}%`
 }

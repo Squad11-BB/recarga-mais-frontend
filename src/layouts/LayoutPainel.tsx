@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { BarChart3, ListOrdered, LogOut, MapPin, Menu, User, X, Zap } from 'lucide-react'
+import { BarChart3, Inbox, ListOrdered, LogOut, MapPin, Menu, User, X, Zap } from 'lucide-react'
 import { Marca } from '../components/Marca'
 import { FaixaSemConexao } from '../components/FaixaSemConexao'
 import { useSessao } from '../features/sessao/sessao'
@@ -17,9 +17,13 @@ const ITENS = {
     { para: '/painel/postos', rotulo: 'Postos', Icone: MapPin },
     { para: '/painel/perfil', rotulo: 'Perfil', Icone: User },
   ],
+  EQUIPE: [
+    { para: '/painel/solicitacoes', rotulo: 'Pedidos de cadastro', Icone: Inbox },
+    { para: '/painel/perfil', rotulo: 'Perfil', Icone: User },
+  ],
 } as const
 
-const NOME_PAPEL = { ADMINISTRADOR: 'Administrador', OPERADOR: 'Operador' } as const
+const NOME_PAPEL = { ADMINISTRADOR: 'Administrador', OPERADOR: 'Operador', EQUIPE: 'Equipe Recarga+' } as const
 
 /** Painel web de gestão: barra lateral de 240 px; em tablet e celular, vira menu. */
 export function LayoutPainel() {

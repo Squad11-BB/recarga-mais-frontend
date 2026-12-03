@@ -1,0 +1,129 @@
+.lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e3);
+  max-width: 960px;
+}
+
+.pedido {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e3);
+}
+
+.topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--e3);
+  flex-wrap: wrap;
+}
+
+.nome {
+  font-size: var(--t-subtitulo);
+  font-weight: 800;
+}
+
+.quando {
+  font-size: var(--t-auxiliar);
+  color: var(--texto-secundario);
+}
+
+.dados {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--e2) var(--e3);
+  margin: 0;
+}
+
+.dados dt {
+  font-size: var(--t-mini);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-secundario);
+}
+
+.dados dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2);
+}
+
+.motivo {
+  padding: var(--e2) var(--e3);
+  border-radius: 12px;
+  background: var(--erro-fundo);
+}
+
+.recusa {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rotulo {
+  font-size: var(--t-auxiliar);
+  color: var(--texto-secundario);
+  font-weight: 500;
+}
+
+.texto {
+  font: inherit;
+  padding: 12px 14px;
+  border: 1.5px solid var(--contorno-controle);
+  border-radius: var(--raio-campo);
+  resize: vertical;
+}
+
+.texto:focus-visible {
+  outline: 4px solid var(--texto);
+  outline-offset: 1px;
+}
+
+.comErro {
+  border-color: var(--erro);
+}
+
+.erro {
+  color: var(--erro);
+  font-size: var(--t-auxiliar);
+}
+
+.botaoRecusar {
+  background: var(--erro);
+  border-color: var(--erro);
+}
+
+.credenciais {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+  padding: var(--e3);
+  border-radius: 16px;
+  border: 1.5px solid var(--sucesso);
+  background: var(--sucesso-fundo);
+}
+
+.credenciaisTitulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sucesso);
+  font-weight: 800;
+}
+
+.senha {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: var(--t-subtitulo);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}

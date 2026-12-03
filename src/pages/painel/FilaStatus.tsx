@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Minus, Plus, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { History, Minus, Plus, RefreshCw } from 'lucide-react'
 import { Aviso } from '../../components/Aviso'
 import { Botao } from '../../components/Botao'
 import { SeloDesatualizado } from '../../components/Chips'
@@ -156,6 +157,10 @@ export function FilaStatus() {
                   <tr key={p.id}>
                     <th scope="row" className={estilos.nome}>
                       {p.nome}
+                      <Link to={`/painel/pontos/${p.id}#historico`} className={estilos.historico} aria-label={`Histórico de ${p.nome}`}>
+                        <History aria-hidden size={14} />
+                        Histórico
+                      </Link>
                     </th>
                     <td>
                       <label className="visualmente-oculto" htmlFor={`status-${p.id}`}>

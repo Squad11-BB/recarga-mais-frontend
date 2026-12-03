@@ -3,6 +3,8 @@ import { MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet
 import L from 'leaflet'
 import type { Coordenada } from '../../services/contratos'
 import { curvaEntre } from '../../lib/geo'
+import { AVISO_TRAJETO } from '../../features/rota/rotas'
+import type { EstadoTrajeto } from './cena'
 import estilos from './MapaBase.module.css'
 
 const URL_TILES =
@@ -46,16 +48,20 @@ export function MapaMini({
   para,
   descricao,
   geometria,
+  estado = geometria ? 'REAL' : 'CALCULANDO',
 }: {
   de: Coordenada | null
   para: Coordenada
   descricao: string
   /** Rota pelas ruas. Sem ela, desenha uma curva ilustrativa. */
   geometria?: [number, number][]
+  /** Sem rota pelas ruas (calculando ou aproximada): linha tracejada e etiqueta. */
+  estado?: EstadoTrajeto
 }) {
+  const aviso = estado === 'REAL' ? null : AVISO_TRAJETO[estado]
   const linha = useMemo(() => (de ? (geometria ?? curvaEntre(de, para)) : []), [de, para, geometria])
   return (
-    <div role="img" aria-label={descricao} style={{ height: 120, borderRadius: 16, overflow: 'hidden' }}>
+    <div role="img" aria-label={aviso && de ? `${descricao}. ${aviso}` : descricao} style={{ position: 'relative', height: 120, borderRadius: 16, overflow: 'hidden' }}>
       <MapContainer
         center={para}
         zoom={14}
@@ -72,13 +78,22 @@ export function MapaMini({
         <TileLayer url={URL_TILES} />
         {de && (
           <>
-            <Polyline positions={linha} pathOptions={{ color: '#505EFC', weight: 5 }} />
+            <Polyline
+              key={aviso ? 'aprox' : 'real'}
+              positions={linha}
+              pathOptions={aviso ? { color: '#505EFC', weight: 4, dashArray: '1 10', lineCap: 'round' } : { color: '#505EFC', weight: 5 }}
+            />
             <Marker position={de} icon={ORIGEM} interactive={false} keyboard={false} />
           </>
         )}
         <Marker position={para} icon={PIN} interactive={false} keyboard={false} />
         <Enquadrar de={de} para={para} linha={linha} />
       </MapContainer>
+      {aviso && de && (
+        <span className={estilos.avisoRota} style={{ top: 8 }} aria-hidden>
+          {aviso}
+        </span>
+      )}
     </div>
   )
 }

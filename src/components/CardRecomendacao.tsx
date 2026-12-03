@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ChevronRight } from 'lucide-react'
+import { BatteryWarning, ChevronRight } from 'lucide-react'
 import type { CriterioRecomendacao, ItemRecomendacao } from '../services/contratos'
 import { haQuantoTempo, minutos } from '../lib/formato'
 import { BotaoLink } from './Botao'
@@ -8,12 +8,27 @@ import { TempoPartes } from './TempoPartes'
 import estilos from './CardRecomendacao.module.css'
 
 /** Card compacto da tela inicial: "Melhor opção agora" com o botão Ir agora. */
-export function CardMelhorAgora({ item, criterio }: { item: ItemRecomendacao; criterio: CriterioRecomendacao }) {
+export function CardMelhorAgora({
+  item,
+  criterio,
+  avisoBateria,
+}: {
+  item: ItemRecomendacao
+  criterio: CriterioRecomendacao
+  /** US44: bateria baixa. O card vira a sugestão de carregar agora. */
+  avisoBateria?: string | null
+}) {
   return (
-    <article className={`${estilos.card} ${estilos.melhor}`} aria-labelledby="melhor-agora-nome">
+    <article className={`${estilos.card} ${estilos.melhor} ${avisoBateria ? estilos.bateriaBaixa : ''}`} aria-labelledby="melhor-agora-nome">
+      {avisoBateria && (
+        <p className={estilos.avisoBateria}>
+          <BatteryWarning aria-hidden size={20} />
+          <span>{avisoBateria}</span>
+        </p>
+      )}
       <div className={estilos.topo}>
         <span className={estilos.selos}>
-          <ChipDestaque>Melhor opção agora</ChipDestaque>
+          <ChipDestaque>{avisoBateria ? 'Carregue agora' : 'Melhor opção agora'}</ChipDestaque>
           {criterio === 'IA' && <ChipIA />}
         </span>
         {item.conector && <ChipCompativel conector={item.conector.tipo} />}

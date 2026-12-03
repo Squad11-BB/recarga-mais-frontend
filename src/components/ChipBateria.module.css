@@ -67,3 +67,18 @@
   height: 100%;
   background: var(--primaria);
 }
+
+/* Bateria baixa (US44): ícone de alerta e cor de aviso. */
+.baixa .raio,
+.baixa .pct {
+  color: var(--aviso);
+}
+
+.baixa.expandido {
+  border-color: var(--aviso-borda);
+  background: var(--aviso-fundo);
+}
+
+.baixa .barra > span {
+  background: var(--aviso-borda);
+}

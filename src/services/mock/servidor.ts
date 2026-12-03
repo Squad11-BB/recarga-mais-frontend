@@ -4,12 +4,16 @@
 import type { Api } from '../api'
 import type {
   Coordenada,
+  DadosPonto,
   Destino,
   Explicacao,
   ItemRecomendacao,
   Metricas,
   PeriodoMetricas,
+  PontoRecarga,
+  PostoDaRede,
   Recomendacao,
+  RegistroStatus,
   RespostaAssistente,
   RespostaLogin,
   RotaDetalhada,
@@ -18,7 +22,8 @@ import type {
 } from '../contratos'
 import { CODIGOS, FalhaApi } from '../http'
 import { distanciaKm } from '../../lib/geo'
-import { APELIDOS_LUGARES, LUGARES, MODELOS, PONTOS_DO_ADMIN, USUARIOS, criarPontos } from './dados'
+import { LIMITE_DESATUALIZADO_MIN } from '../../lib/tempo'
+import { APELIDOS_LUGARES, LUGARES, MODELOS, PONTOS_DO_ADMIN, USUARIOS, criarPontos, criarSolicitacoes } from './dados'
 import { flagAtiva } from './flags'
 import { interpretarPorRegras, normalizarBusca as normalizar } from './assistente'
 import { ranquearPorAdequacao } from './adequacao'
@@ -26,6 +31,11 @@ import { avaliarPonto, esperaInformada, ranquear } from './motor'
 
 const pontos = criarPontos()
 const recomendacoes = new Map<string, Recomendacao>()
+const solicitacoes = criarSolicitacoes()
+/** Dono (administrador) de cada ponto. */
+const donos = new Map<string, string>(PONTOS_DO_ADMIN.map((id) => [id, 'u-admin']))
+/** US39: respostas a "A recomendação ajudou?" (somam nas métricas de exemplo). */
+const avaliacoes = new Map<string, boolean>()
 const CHAVE_RECENTES = 'recarga:destinos-recentes'
 
 function esperar(ms: number, sinal?: AbortSignal): Promise<void> {
@@ -59,6 +69,17 @@ function exigirPapel(token: string, papel: Usuario['papel']): Usuario {
 }
 
 /** Rota estimada: linha reta × fator de sinuosidade, a uma velocidade média urbana. */
+/** Dados do formulário do painel no formato do ponto (os conectores ganham id). */
+function paraPonto(dados: DadosPonto) {
+  return {
+    nome: dados.nome,
+    endereco: dados.endereco,
+    localizacao: dados.localizacao,
+    tempoMedioRecargaMin: dados.tempoMedioRecargaMin,
+    conectores: dados.conectores.map((c) => ({ id: novoId(), ...c })),
+  }
+}
+
 function rotaEstimada(origem: SolicitacaoRecomendacao['origem'], destino: SolicitacaoRecomendacao['origem'], velocidadeKmH: number) {
   const km = distanciaKm(origem, destino) * 1.35
   return { distanciaKm: km, duracaoMin: (km / velocidadeKmH) * 60 }
@@ -232,22 +253,75 @@ export function criarApiSimulada(): Api {
       ponto.atualizadoEm = new Date().toISOString()
     },
 
-    async solicitarCadastro() {
+    async solicitarCadastro(dados) {
       await esperar(sorteio(500, 800))
+      solicitacoes.push({
+        ...dados,
+        id: `s-${novoId()}`,
+        situacao: 'PENDENTE',
+        criadaEm: new Date().toISOString(),
+        analisadaEm: null,
+        motivoRecusa: null,
+      })
+    },
+
+    async listarSolicitacoes(situacao, token) {
+      exigirPapel(token, 'EQUIPE')
+      await esperar(sorteio(200, 400))
+      return structuredClone(solicitacoes.filter((s) => s.situacao === situacao))
+    },
+
+    async aprovarSolicitacao(id, token) {
+      exigirPapel(token, 'EQUIPE')
+      await esperar(sorteio(400, 700))
+      const pedido = solicitacoes.find((s) => s.id === id)
+      if (!pedido) throw new FalhaApi('API-404', 'Pedido não encontrado.', 404)
+      if (pedido.situacao !== 'PENDENTE') throw new FalhaApi('CAD-409', 'Este pedido já foi analisado.', 409)
+      if (USUARIOS.some((u) => u.email.toLowerCase() === pedido.emailResponsavel.toLowerCase())) {
+        throw new FalhaApi('CAD-002', 'Já existe uma conta com o e-mail do responsável. Recuse o pedido e peça outro e-mail.', 409)
+      }
+      const senhaTemporaria = `${novoId().slice(0, 4)}-${novoId().slice(0, 4)}-${novoId().slice(0, 4)}`
+      USUARIOS.push({
+        id: `u-${novoId()}`,
+        nome: pedido.nomeResponsavel,
+        email: pedido.emailResponsavel,
+        senha: senhaTemporaria,
+        papel: 'ADMINISTRADOR',
+      })
+      Object.assign(pedido, { situacao: 'APROVADA', analisadaEm: new Date().toISOString() })
+      return { email: pedido.emailResponsavel, senhaTemporaria }
+    },
+
+    async recusarSolicitacao(id, motivo, token) {
+      exigirPapel(token, 'EQUIPE')
+      await esperar(sorteio(300, 500))
+      const pedido = solicitacoes.find((s) => s.id === id)
+      if (!pedido) throw new FalhaApi('API-404', 'Pedido não encontrado.', 404)
+      if (pedido.situacao !== 'PENDENTE') throw new FalhaApi('CAD-409', 'Este pedido já foi analisado.', 409)
+      Object.assign(pedido, { situacao: 'RECUSADA', analisadaEm: new Date().toISOString(), motivoRecusa: motivo.trim() })
+    },
+
+    async avaliarRecomendacao(recomendacaoId, { pontoId, ajudou }) {
+      await esperar(sorteio(150, 300))
+      const rec = recomendacoes.get(recomendacaoId)
+      if (!rec || !rec.itens.some((i) => i.ponto.id === pontoId)) {
+        throw new FalhaApi('API-404', 'Recomendação não encontrada.', 404)
+      }
+      avaliacoes.set(recomendacaoId, ajudou)
     },
 
     async listarMeusPontos(token) {
-      exigirPapel(token, 'ADMINISTRADOR')
+      const admin = exigirPapel(token, 'ADMINISTRADOR')
       await esperar(sorteio(200, 400))
-      return structuredClone(pontos.filter((p) => PONTOS_DO_ADMIN.includes(p.id)))
+      return structuredClone(pontos.filter((p) => donos.get(p.id) === admin.id))
     },
 
     async atualizarStatus(atualizacoes, token) {
-      exigirPapel(token, 'ADMINISTRADOR')
+      const admin = exigirPapel(token, 'ADMINISTRADOR')
       await esperar(sorteio(300, 500))
       const agora = new Date().toISOString()
       for (const a of atualizacoes) {
-        if (!PONTOS_DO_ADMIN.includes(a.pontoId)) {
+        if (donos.get(a.pontoId) !== admin.id) {
           throw new FalhaApi('AUTH-403', 'Você só pode alterar os seus pontos.', 403)
         }
         const ponto = pontos.find((p) => p.id === a.pontoId)
@@ -256,7 +330,79 @@ export function criarApiSimulada(): Api {
         ponto.veiculosNaFila = a.veiculosNaFila
         ponto.atualizadoEm = agora
       }
-      return structuredClone(pontos.filter((p) => PONTOS_DO_ADMIN.includes(p.id)))
+      return structuredClone(pontos.filter((p) => donos.get(p.id) === admin.id))
+    },
+
+    async criarPonto(dados, token) {
+      const admin = exigirPapel(token, 'ADMINISTRADOR')
+      await esperar(sorteio(300, 500))
+      const ponto: PontoRecarga = {
+        id: `p-novo-${novoId()}`,
+        ...paraPonto(dados),
+        situacao: 'LIVRE',
+        veiculosNaFila: 0,
+        atualizadoEm: new Date().toISOString(),
+      }
+      pontos.push(ponto)
+      donos.set(ponto.id, admin.id)
+      return structuredClone(ponto)
+    },
+
+    async editarPonto(id, dados, token) {
+      const admin = exigirPapel(token, 'ADMINISTRADOR')
+      await esperar(sorteio(300, 500))
+      const ponto = pontos.find((p) => p.id === id)
+      if (!ponto || donos.get(id) !== admin.id) throw new FalhaApi('API-404', 'Ponto não encontrado.', 404)
+      Object.assign(ponto, paraPonto(dados))
+      return structuredClone(ponto)
+    },
+
+    async desativarPonto(id, token) {
+      const admin = exigirPapel(token, 'ADMINISTRADOR')
+      await esperar(sorteio(200, 400))
+      if (donos.get(id) !== admin.id) throw new FalhaApi('API-404', 'Ponto não encontrado.', 404)
+      donos.delete(id)
+      pontos.splice(pontos.findIndex((p) => p.id === id), 1)
+    },
+
+    async historicoPonto(id, token): Promise<RegistroStatus[]> {
+      const admin = exigirPapel(token, 'ADMINISTRADOR')
+      await esperar(sorteio(200, 400))
+      const ponto = pontos.find((p) => p.id === id)
+      if (!ponto || donos.get(id) !== admin.id) throw new FalhaApi('API-404', 'Ponto não encontrado.', 404)
+      // Exemplo: o status atual e alguns registros anteriores.
+      const agora = ponto.atualizadoEm ? new Date(ponto.atualizadoEm).getTime() : Date.now()
+      const anteriores: RegistroStatus[] = [
+        { situacao: 'EM_FILA', veiculosNaFila: 2, origem: 'MOTORISTA', atualizadoEm: new Date(agora - 25 * 60_000).toISOString(), autor: 'Carla Souza' },
+        { situacao: 'OCUPADO', veiculosNaFila: 0, origem: 'ESTACAO', atualizadoEm: new Date(agora - 70 * 60_000).toISOString(), autor: admin.nome },
+        { situacao: 'LIVRE', veiculosNaFila: 0, origem: 'SIMULACAO', atualizadoEm: new Date(agora - 180 * 60_000).toISOString(), autor: null },
+      ]
+      if (!ponto.atualizadoEm) return []
+      return [
+        { situacao: ponto.situacao, veiculosNaFila: ponto.veiculosNaFila, origem: 'ESTACAO', atualizadoEm: ponto.atualizadoEm, autor: admin.nome },
+        ...anteriores,
+      ]
+    },
+
+    async listarPostosRede(token): Promise<PostoDaRede[]> {
+      exigirPapel(token, 'OPERADOR')
+      await esperar(sorteio(200, 400))
+      const agora = Date.now()
+      return pontos
+        .map((p) => {
+          const haMin = p.atualizadoEm ? Math.max(0, Math.round((agora - new Date(p.atualizadoEm).getTime()) / 60_000)) : null
+          return {
+            id: p.id,
+            nome: p.nome,
+            endereco: p.endereco,
+            situacao: p.situacao,
+            veiculosNaFila: p.veiculosNaFila,
+            atualizadoEm: p.atualizadoEm,
+            atualizadoHaMin: haMin,
+            desatualizado: haMin === null || haMin > LIMITE_DESATUALIZADO_MIN,
+          }
+        })
+        .sort((a, b) => (b.atualizadoHaMin ?? Infinity) - (a.atualizadoHaMin ?? Infinity) || a.nome.localeCompare(b.nome))
     },
 
     async obterMetricas(periodo: PeriodoMetricas, token): Promise<Metricas> {
@@ -333,5 +479,10 @@ function metricasDeExemplo(periodo: PeriodoMetricas): Metricas {
       { nome: 'Eletroposto Beira-Mar', esperaMin: 35 },
       { nome: 'Recarga Cais do Apolo', esperaMin: 21 },
     ],
+    // Exemplo, mais as respostas dadas nesta sessão.
+    avaliacoes: {
+      ajudou: Math.round(9 * fator) + [...avaliacoes.values()].filter(Boolean).length,
+      naoAjudou: Math.round(2 * fator) + [...avaliacoes.values()].filter((v) => !v).length,
+    },
   }
 }

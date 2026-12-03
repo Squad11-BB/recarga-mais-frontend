@@ -101,3 +101,24 @@
   font-weight: 700;
   font-size: var(--t-auxiliar);
 }
+
+/* Trajeto sem rota pelas ruas: calculando ou aproximado. */
+.avisoRota {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--superficie);
+  border: 1.5px dashed var(--primaria);
+  color: var(--azul-texto);
+  box-shadow: var(--sombra-card);
+  font-weight: 700;
+  font-size: var(--t-auxiliar);
+  white-space: nowrap;
+  pointer-events: none;
+}

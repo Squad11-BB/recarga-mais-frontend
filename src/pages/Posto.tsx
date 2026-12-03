@@ -16,7 +16,7 @@ import { api } from '../services/api'
 import type { CriterioRecomendacao, Explicacao, FatorAdequacao, ItemRecomendacao } from '../services/contratos'
 import estilosTela from './Tela.module.css'
 import estilos from './Posto.module.css'
-import { useRota } from '../features/rota/rotas'
+import { estadoDoTrajeto, useRota } from '../features/rota/rotas'
 
 /** Texto de reserva, montado só com os números do cálculo. */
 function textoPadrao(item: ItemRecomendacao, criterio: CriterioRecomendacao) {
@@ -176,11 +176,12 @@ export function Posto() {
   const { recomendacao, itemDoPonto } = useRecomendacao()
   const item = itemDoPonto(id)
   const rota = useRota(posicao, item?.ponto.localizacao ?? null)
-  const geometria = rota?.fonte === 'SERVICO_ROTAS' ? rota.geometria : undefined
+  const estado = estadoDoTrajeto(rota)
+  const geometria = estado === 'REAL' ? rota!.geometria : undefined
 
   useCenaMapa({
     usuario: posicao,
-    rota: item && posicao ? { de: posicao, para: item.ponto.localizacao, geometria } : null,
+    rota: item && posicao ? { de: posicao, para: item.ponto.localizacao, geometria, estado } : null,
     marcadores: item
       ? [{ id: item.ponto.id, posicao: item.ponto.localizacao, nome: item.ponto.nome, destaque: true, etiqueta: item.ponto.nome }]
       : [],
@@ -205,7 +206,7 @@ export function Posto() {
     <div className={estilosTela.tela}>
       <Cabecalho titulo={item.ponto.nome} direita={<ChipParado emMovimento={emMovimento} />} />
       <p className={estilos.endereco}>{item.ponto.endereco}</p>
-      <MapaMini de={posicao} para={item.ponto.localizacao} geometria={geometria} descricao={`Trajeto de ${item.distanciaKm} km até ${item.ponto.nome}`} />
+      <MapaMini de={posicao} para={item.ponto.localizacao} geometria={geometria} estado={estado} descricao={`Trajeto de ${item.distanciaKm} km até ${item.ponto.nome}`} />
 
       <section className={estilosTela.cartao} aria-labelledby="titulo-tempo">
         <h2 id="titulo-tempo" className={estilos.rotuloPequeno}>

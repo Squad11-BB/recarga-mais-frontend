@@ -1,13 +1,20 @@
 import type {
   AtualizacaoStatus,
+  AvaliacaoRecomendacao,
   Coordenada,
+  DadosPonto,
   Destino,
   Explicacao,
   Metricas,
   ModeloVeiculo,
   PeriodoMetricas,
   PontoRecarga,
+  PostoDaRede,
   Recomendacao,
+  RegistroStatus,
+  ResultadoAprovacao,
+  SituacaoSolicitacao,
+  SolicitacaoRecebida,
   RespostaAssistente,
   RespostaLogin,
   RotaDetalhada,
@@ -25,6 +32,8 @@ export interface Api {
   listarModelos(): Promise<ModeloVeiculo[]>
   recomendar(pedido: SolicitacaoRecomendacao, sinal?: AbortSignal): Promise<Recomendacao>
   explicar(recomendacaoId: string, pontoId: string, sinal?: AbortSignal): Promise<Explicacao>
+  /** US39: "A recomendação ajudou?". */
+  avaliarRecomendacao(recomendacaoId: string, avaliacao: AvaliacaoRecomendacao): Promise<void>
   buscarDestinos(texto: string, perto: Coordenada | null): Promise<Destino[]>
   /** Rota pelas ruas até um posto, com a linha e as instruções. */
   calcularRota(origem: Coordenada, destino: Coordenada, sinal?: AbortSignal): Promise<RotaDetalhada>
@@ -38,6 +47,18 @@ export interface Api {
   solicitarCadastro(dados: SolicitacaoCadastroEstabelecimento): Promise<void>
   listarMeusPontos(token: string): Promise<PontoRecarga[]>
   atualizarStatus(atualizacoes: AtualizacaoStatus[], token: string): Promise<PontoRecarga[]>
+  /** US22: o administrador cadastra, edita e desativa os próprios pontos. */
+  criarPonto(dados: DadosPonto, token: string): Promise<PontoRecarga>
+  editarPonto(id: string, dados: DadosPonto, token: string): Promise<PontoRecarga>
+  desativarPonto(id: string, token: string): Promise<void>
+  /** RF21: histórico de status de um ponto do administrador. */
+  historicoPonto(id: string, token: string): Promise<RegistroStatus[]>
+  /** US37: postos da rede para o Operador, com os dados velhos primeiro. */
+  listarPostosRede(token: string): Promise<PostoDaRede[]>
+  /** US36: a equipe do Recarga+ analisa os pedidos de cadastro. */
+  listarSolicitacoes(situacao: SituacaoSolicitacao, token: string): Promise<SolicitacaoRecebida[]>
+  aprovarSolicitacao(id: string, token: string): Promise<ResultadoAprovacao>
+  recusarSolicitacao(id: string, motivo: string, token: string): Promise<void>
   obterMetricas(periodo: PeriodoMetricas, token: string): Promise<Metricas>
 }
 
@@ -78,6 +99,8 @@ function criarApiHttp(baseUrl: string): Api {
         sinal,
         tempoLimiteMs: TEMPO_LIMITE.EXPLICACAO_MS,
       }),
+    avaliarRecomendacao: (recomendacaoId, avaliacao) =>
+      pedir(baseUrl, `/recomendacoes/${recomendacaoId}/avaliacao`, { metodo: 'POST', corpo: avaliacao }),
     buscarDestinos: (texto, perto) => {
       const busca = new URLSearchParams({ q: texto })
       if (perto) {
@@ -116,6 +139,15 @@ function criarApiHttp(baseUrl: string): Api {
     listarMeusPontos: (token) => pedir(baseUrl, '/painel/pontos', { token }),
     atualizarStatus: (atualizacoes, token) =>
       pedir(baseUrl, '/painel/pontos/status', { metodo: 'PATCH', corpo: { atualizacoes }, token }),
+    criarPonto: (dados, token) => pedir(baseUrl, '/painel/pontos', { metodo: 'POST', corpo: dados, token }),
+    editarPonto: (id, dados, token) => pedir(baseUrl, `/painel/pontos/${id}`, { metodo: 'PUT', corpo: dados, token }),
+    desativarPonto: (id, token) => pedir(baseUrl, `/painel/pontos/${id}`, { metodo: 'DELETE', token }),
+    historicoPonto: (id, token) => pedir(baseUrl, `/painel/pontos/${id}/historico`, { token }),
+    listarPostosRede: (token) => pedir(baseUrl, '/painel/rede/postos', { token }),
+    listarSolicitacoes: (situacao, token) => pedir(baseUrl, `/painel/solicitacoes?situacao=${situacao}`, { token }),
+    aprovarSolicitacao: (id, token) => pedir(baseUrl, `/painel/solicitacoes/${id}/aprovar`, { metodo: 'POST', token }),
+    recusarSolicitacao: (id, motivo, token) =>
+      pedir(baseUrl, `/painel/solicitacoes/${id}/recusar`, { metodo: 'POST', corpo: { motivo }, token }),
     obterMetricas: (periodo, token) => pedir(baseUrl, `/painel/metricas?periodo=${periodo}`, { token }),
   }
 }

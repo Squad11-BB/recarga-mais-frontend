@@ -27,6 +27,8 @@ const PainelLogin = carregar(() => import('./pages/painel/PainelLogin'), 'Painel
 const SolicitarCadastro = carregar(() => import('./pages/painel/SolicitarCadastro'), 'SolicitarCadastro')
 const FilaStatus = carregar(() => import('./pages/painel/FilaStatus'), 'FilaStatus')
 const Metricas = carregar(() => import('./pages/painel/Metricas'), 'Metricas')
+const Solicitacoes = carregar(() => import('./pages/painel/Solicitacoes'), 'Solicitacoes')
+const EditarPonto = carregar(() => import('./pages/painel/EditarPonto'), 'EditarPonto')
 const PontosRecarga = carregar(() => import('./pages/painel/OutrasPainel'), 'PontosRecarga')
 const PostosRede = carregar(() => import('./pages/painel/OutrasPainel'), 'PostosRede')
 const PerfilPainel = carregar(() => import('./pages/painel/OutrasPainel'), 'PerfilPainel')
@@ -77,8 +79,11 @@ export const roteador = createBrowserRouter([
     children: [
       { path: '/painel/fila', element: <RequerPapel papel="ADMINISTRADOR"><FilaStatus /></RequerPapel> },
       { path: '/painel/pontos', element: <RequerPapel papel="ADMINISTRADOR"><PontosRecarga /></RequerPapel> },
+      { path: '/painel/pontos/novo', element: <RequerPapel papel="ADMINISTRADOR"><EditarPonto /></RequerPapel> },
+      { path: '/painel/pontos/:id', element: <RequerPapel papel="ADMINISTRADOR"><EditarPonto /></RequerPapel> },
       { path: '/painel/metricas', element: <RequerPapel papel="OPERADOR"><Metricas /></RequerPapel> },
       { path: '/painel/postos', element: <RequerPapel papel="OPERADOR"><PostosRede /></RequerPapel> },
+      { path: '/painel/solicitacoes', element: <RequerPapel papel="EQUIPE"><Solicitacoes /></RequerPapel> },
       {
         path: '/painel/perfil',
         element: (

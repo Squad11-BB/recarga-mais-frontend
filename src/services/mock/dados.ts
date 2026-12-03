@@ -2,7 +2,7 @@
 // Os postos são fictícios, espalhados por Recife e região.
 // As especificações dos carros são aproximadas e servem só para demonstração.
 
-import type { Destino, ModeloVeiculo, PontoRecarga, Usuario } from '../contratos'
+import type { Destino, ModeloVeiculo, PontoRecarga, SolicitacaoRecebida, Usuario } from '../contratos'
 
 export const CENTRO_RECIFE = { lat: -8.0631, lng: -34.8711 }
 
@@ -108,7 +108,45 @@ export const USUARIOS: UsuarioSimulado[] = [
   { id: 'u-motorista', nome: 'Carla Souza', email: 'motorista@recarga.app', senha: 'recarga123', papel: 'MOTORISTA' },
   { id: 'u-admin', nome: 'Helena Lima', email: 'admin@estabelecimento.com', senha: 'recarga123', papel: 'ADMINISTRADOR' },
   { id: 'u-operador', nome: 'Paulo Rocha', email: 'operador@rede.com', senha: 'recarga123', papel: 'OPERADOR' },
+  { id: 'u-equipe', nome: 'Equipe Recarga+', email: 'equipe@recarga.app', senha: 'recarga123', papel: 'EQUIPE' },
 ]
+
+/** Pedidos de cadastro de exemplo, aguardando a equipe (US36). */
+export function criarSolicitacoes(): SolicitacaoRecebida[] {
+  const ha = (horas: number) => new Date(Date.now() - horas * 3_600_000).toISOString()
+  return [
+    {
+      id: 's-shopping-norte',
+      nomeEstabelecimento: 'Shopping Norte Recife',
+      cnpj: '11222333000181',
+      telefone: '81988887777',
+      endereco: 'Av. Norte Miguel Arraes, 4000 · Casa Amarela',
+      nomeResponsavel: 'Marina Costa',
+      emailResponsavel: 'marina@shoppingnorte.com',
+      quantidadePontos: 6,
+      conectores: ['TIPO2', 'CCS2'],
+      situacao: 'PENDENTE',
+      criadaEm: ha(26),
+      analisadaEm: null,
+      motivoRecusa: null,
+    },
+    {
+      id: 's-posto-avenida',
+      nomeEstabelecimento: 'Posto Avenida Caxangá',
+      cnpj: '45723174000110',
+      telefone: '8132221100',
+      endereco: 'Av. Caxangá, 2500 · Cordeiro',
+      nomeResponsavel: 'Roberto Alves',
+      emailResponsavel: 'roberto@postoavenida.com.br',
+      quantidadePontos: 2,
+      conectores: ['CCS2', 'CHADEMO'],
+      situacao: 'PENDENTE',
+      criadaEm: ha(3),
+      analisadaEm: null,
+      motivoRecusa: null,
+    },
+  ]
+}
 
 // Mesma lista de recarga-mais-backend/src/infrastructure/banco/semente.ts (coordenadas aproximadas).
 export const LUGARES: Destino[] = [

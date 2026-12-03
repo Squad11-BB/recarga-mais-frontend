@@ -1,3 +1,4 @@
+import { INICIO_DO_PAPEL } from '../../features/sessao/inicioDoPapel'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Aviso } from '../../components/Aviso'
@@ -33,8 +34,7 @@ export function PainelLogin() {
 
   // Já entrou: vai direto para a área do papel.
   useEffect(() => {
-    if (usuario?.papel === 'ADMINISTRADOR') navegar('/painel/fila', { replace: true })
-    if (usuario?.papel === 'OPERADOR') navegar('/painel/metricas', { replace: true })
+    if (usuario && usuario.papel !== 'MOTORISTA') navegar(INICIO_DO_PAPEL[usuario.papel], { replace: true })
   }, [usuario, navegar])
 
   const enviar = async (e: FormEvent) => {
@@ -55,8 +55,7 @@ export function PainelLogin() {
         setFalha('Esse acesso é do app. O painel é só para estabelecimentos cadastrados.')
         return
       }
-      const padrao = u.papel === 'ADMINISTRADOR' ? '/painel/fila' : '/painel/metricas'
-      navegar(destinoDoPainel(params.get('voltar'), padrao), { replace: true })
+      navegar(destinoDoPainel(params.get('voltar'), INICIO_DO_PAPEL[u.papel]), { replace: true })
     } catch (erro) {
       setFalha(erro instanceof FalhaApi ? erro.mensagem : 'Não foi possível entrar agora.')
     } finally {

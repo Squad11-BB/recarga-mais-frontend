@@ -11,6 +11,12 @@ export interface Marcador {
   aoTocar?: () => void
 }
 
+/**
+ * REAL: rota pelas ruas (linha contínua). CALCULANDO: a rota ainda não chegou.
+ * APROXIMADO: o serviço de rotas falhou e vale a estimativa. Nos dois últimos, a linha é tracejada.
+ */
+export type EstadoTrajeto = 'REAL' | 'CALCULANDO' | 'APROXIMADO'
+
 export interface CenaMapa {
   marcadores: Marcador[]
   usuario: Coordenada | null
@@ -18,7 +24,15 @@ export interface CenaMapa {
    * Trajeto até o posto. Com `geometria` (rota pelas ruas, vinda do serviço de rotas), o mapa
    * desenha o caminho real; sem ela, uma curva ilustrativa entre `de` e `para`.
    */
-  rota: { de: Coordenada; para: Coordenada; geometria?: [number, number][] } | null
+  rota: {
+    de: Coordenada
+    para: Coordenada
+    geometria?: [number, number][]
+    /** Sem ele: REAL com geometria, CALCULANDO sem. */
+    estado?: EstadoTrajeto
+    /** Etiqueta "Rota aproximada" no mapa. Desligue quando a tela já avisa em outro lugar. */
+    avisoNoMapa?: boolean
+  } | null
   /** Etiqueta no canto superior esquerdo do mapa (painel do carro). */
   rotulo?: string
   /** Mapa acinzentado atrás de uma folha (consentimento, veículo). */

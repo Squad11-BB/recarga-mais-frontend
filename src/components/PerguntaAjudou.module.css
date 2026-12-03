@@ -1,0 +1,34 @@
+.pergunta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+  padding: var(--e3);
+  border-radius: var(--raio-card);
+  border: 2px solid var(--primaria);
+  background: var(--superficie);
+  box-shadow: var(--sombra-card);
+}
+
+.titulo {
+  font-size: var(--t-subtitulo);
+  font-weight: 800;
+  text-align: center;
+}
+
+.botoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--e2);
+}
+
+.obrigado {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: var(--e3);
+  border-radius: var(--raio-card);
+  background: var(--sucesso-fundo);
+  color: var(--sucesso);
+  font-weight: 700;
+}

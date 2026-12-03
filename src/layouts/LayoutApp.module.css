@@ -22,7 +22,9 @@
   pointer-events: none;
 }
 
-.painel[data-modo='sobreMapa'] > * {
+/* Peso zero (:where): a tela liga o toque de volta só com a própria classe, como .folhaFixa
+   (consentimento e veículo). Sem isso, esta regra vencia e as folhas não recebiam toque no celular. */
+:where(.painel[data-modo='sobreMapa'] > *) {
   pointer-events: none;
 }
 

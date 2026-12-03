@@ -1,6 +1,18 @@
 import { useEffect, useState } from 'react'
 import { api, usandoServidorSimulado } from '../../services/api'
 import type { Coordenada, PassoRota, RotaDetalhada } from '../../services/contratos'
+import type { EstadoTrajeto } from '../../components/mapa/cena'
+
+/** Como desenhar o trajeto: só a rota pelas ruas é linha contínua. */
+export function estadoDoTrajeto(rota: RotaDetalhada | null): EstadoTrajeto {
+  if (!rota) return 'CALCULANDO'
+  return rota.fonte === 'SERVICO_ROTAS' && rota.geometria.length > 1 ? 'REAL' : 'APROXIMADO'
+}
+
+export const AVISO_TRAJETO: Record<Exclude<EstadoTrajeto, 'REAL'>, string> = {
+  CALCULANDO: 'Calculando a rota pelas ruas…',
+  APROXIMADO: 'Rota aproximada',
+}
 
 // Origem arredondada em ~110 m: andar alguns metros não pede outra rota.
 const chaveOrigem = (c: Coordenada) => `${c.lat.toFixed(3)},${c.lng.toFixed(3)}`
