@@ -5,12 +5,13 @@ import { Aviso } from '../components/Aviso'
 import { Botao, BotaoLink } from '../components/Botao'
 import { Cabecalho } from '../components/Cabecalho'
 import { CardMelhorOpcao, LinhaAlternativa } from '../components/CardRecomendacao'
+import { AvisoParada, CardSegueDireto, DepoisDaParada } from '../components/Viagem'
 import { useCenaMapa } from '../components/mapa/cena'
 import { useLocalizacao } from '../features/localizacao/localizacao'
 import { RAIO_MAXIMO_KM, useRecomendacao } from '../features/recomendacao/recomendacao'
 import { useVeiculo } from '../features/veiculo/veiculo'
 import { falar } from '../features/voz/fala'
-import { km, minutos } from '../lib/formato'
+import { duracao, km, minutos } from '../lib/formato'
 import { usePainelDoCarro } from '../lib/useMediaQuery'
 import { MENSAGENS_SEM_PONTOS } from '../features/recomendacao/mensagens'
 import type { Recomendacao } from '../services/contratos'
@@ -73,6 +74,13 @@ function Carregando({ aoCancelar }: { aoCancelar(): void }) {
 /** Resumo falado da recomendação, só com os números do cálculo. */
 function resumoFalado(rec: Recomendacao): string {
   const melhor = rec.itens[0]
+  const plano = rec.viagem
+  if (plano?.chegaSemParar) {
+    return `A bateria chega a ${plano.destino}, com ${plano.nivelChegadaPct} por cento. São ${duracao(plano.duracaoMin)} de viagem. Toque em Ir agora para seguir.`
+  }
+  if (plano && melhor?.viagem) {
+    return `A bateria não chega a ${plano.destino}. Pare em ${melhor.ponto.nome} e carregue até ${melhor.viagem.cargaAtePct} por cento. Toque em Ir agora para seguir.`
+  }
   if (!melhor) {
     const m = MENSAGENS_SEM_PONTOS[rec.motivoSemPontos ?? 'NENHUM_PROXIMO']
     return `${m.titulo}. ${m.texto}`
@@ -84,9 +92,22 @@ function resumoFalado(rec: Recomendacao): string {
 export function Recomendacoes() {
   const navegar = useNavigate()
   const painelDoCarro = usePainelDoCarro()
-  const { posicao, consentimento, estadoGps } = useLocalizacao()
+  const { consentimento, estadoGps } = useLocalizacao()
   const { veiculo } = useVeiculo()
-  const { estado, recomendacao, erro, destino, carregar, cancelar, raioKm, ampliarBusca } = useRecomendacao()
+  // posicaoNaViagem: na viagem, depois de uma parada, o cálculo e o mapa partem do posto onde o carro carregou.
+  const {
+    estado,
+    recomendacao,
+    erro,
+    destino,
+    carregar,
+    cancelar,
+    raioKm,
+    ampliarBusca,
+    soPostosPerto,
+    verPostosPerto,
+    posicaoNaViagem: posicao,
+  } = useRecomendacao()
   const [params] = useSearchParams()
   const porVoz = params.get('voz') === '1'
   const ultimaFalada = useRef<string | null>(null)
@@ -110,31 +131,43 @@ export function Recomendacoes() {
   useEffect(() => {
     if (temOrigem) void carregar()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [raioKm, temOrigem])
+  }, [raioKm, temOrigem, soPostosPerto])
 
-  const melhor = estado === 'pronto' ? (recomendacao?.itens[0] ?? null) : null
+  const pronta = estado === 'pronto' ? recomendacao : null
+  const melhor = pronta?.itens[0] ?? null
+  // Modo viagem: com destino, a bateria chega (segue direto) ou os itens são paradas no caminho.
+  const plano = pronta?.viagem ?? null
+  const segueDireto = Boolean(plano?.chegaSemParar && destino)
   const outras = recomendacao?.itens.slice(1, 3) ?? []
-  // Já busca a rota do melhor posto: aparece no mapa e a navegação abre sem esperar.
-  const rota = useRota(posicao, melhor?.ponto.localizacao ?? null)
+  // Já busca a rota (até o posto ou, seguindo direto, até o destino): aparece no mapa e a navegação abre sem esperar.
+  const alvo = segueDireto ? destino!.localizacao : (melhor?.ponto.localizacao ?? null)
+  const rota = useRota(posicao, alvo)
   const trajeto = estadoDoTrajeto(rota)
   const geometria = trajeto === 'REAL' ? rota!.geometria : undefined
+  const marcadorDestino =
+    plano && destino
+      ? [{ id: 'destino', posicao: destino.localizacao, nome: destino.nome, destaque: segueDireto, etiqueta: destino.nome }]
+      : []
 
   useCenaMapa({
     usuario: posicao,
-    rota: melhor && posicao ? { de: posicao, para: melhor.ponto.localizacao, geometria, estado: trajeto } : null,
-    rotulo: melhor ? `${km(melhor.distanciaKm)} até o posto` : undefined,
-    marcadores: melhor
-      ? [
-          {
-            id: melhor.ponto.id,
-            posicao: melhor.ponto.localizacao,
-            nome: melhor.ponto.nome,
-            destaque: true,
-            etiqueta: melhor.ponto.nome,
-          },
-        ]
-      : [],
-    descricao: melhor ? `Rota até ${melhor.ponto.nome}` : 'Mapa',
+    rota: alvo && posicao ? { de: posicao, para: alvo, geometria, estado: trajeto } : null,
+    rotulo: segueDireto ? `${km(plano!.distanciaKm)} até ${destino!.nome}` : melhor ? `${km(melhor.distanciaKm)} até o posto` : undefined,
+    marcadores: [
+      ...(melhor && !segueDireto
+        ? [
+            {
+              id: melhor.ponto.id,
+              posicao: melhor.ponto.localizacao,
+              nome: melhor.ponto.nome,
+              destaque: true,
+              etiqueta: melhor.ponto.nome,
+            },
+          ]
+        : []),
+      ...marcadorDestino,
+    ],
+    descricao: segueDireto ? `Rota até ${destino!.nome}` : melhor ? `Rota até ${melhor.ponto.nome}` : 'Mapa',
   })
 
   const aguardandoGps = consentimento === 'concedido' && (estadoGps === 'buscando' || estadoGps === 'desligado')
@@ -167,6 +200,25 @@ export function Recomendacoes() {
     )
   }
 
+  if (segueDireto && plano) {
+    return (
+      <div className={estilosTela.tela}>
+        <Cabecalho titulo="Sua viagem" voltarPara="/mapa" />
+        <CardSegueDireto plano={plano} />
+        <BotaoLink to="/navegacao/destino">Ir agora</BotaoLink>
+        <Botao variante="secundario" tamanho="parado" onClick={verPostosPerto}>
+          Quero carregar mesmo assim
+        </Botao>
+        {recomendacao?.avisos.includes('DESLOCAMENTO_ESTIMADO') && (
+          <p className={estilosTela.nota}>Distância aproximada: o serviço de rotas demorou para responder.</p>
+        )}
+        <p className="visualmente-oculto" role="status">
+          A bateria chega a {plano.destino} com {plano.nivelChegadaPct}%.
+        </p>
+      </div>
+    )
+  }
+
   if (!melhor) {
     const mensagem = MENSAGENS_SEM_PONTOS[recomendacao?.motivoSemPontos ?? 'NENHUM_PROXIMO']
     return (
@@ -175,7 +227,7 @@ export function Recomendacoes() {
         <Aviso
           titulo={mensagem.titulo}
           acoes={
-            raioKm < RAIO_MAXIMO_KM ? (
+            !plano && raioKm < RAIO_MAXIMO_KM ? (
               <Botao tamanho="parado" variante="secundario" onClick={ampliarBusca}>
                 Aumentar a busca para {Math.min(RAIO_MAXIMO_KM, raioKm * 2)} km
               </Botao>
@@ -194,8 +246,8 @@ export function Recomendacoes() {
 
   return (
     <div className={estilosTela.tela}>
-      <Cabecalho titulo="Melhor opção" voltarPara="/mapa" />
-      {destino && <p className={estilos.destino}>A caminho de {destino.nome}</p>}
+      <Cabecalho titulo={plano ? 'Parada para carregar' : 'Melhor opção'} voltarPara="/mapa" />
+      {plano ? <AvisoParada plano={plano} /> : destino && <p className={estilos.destino}>A caminho de {destino.nome}</p>}
 
       {iaFalhou && (
         <Aviso
@@ -216,6 +268,7 @@ export function Recomendacoes() {
       )}
 
       <CardMelhorOpcao item={melhor} criterio={criterio} />
+      {plano && <DepoisDaParada item={melhor} destino={plano.destino} />}
       <BotaoLink to={`/navegacao/${melhor.ponto.id}`}>Ir agora</BotaoLink>
 
       {outras.length > 0 &&

@@ -33,3 +33,12 @@ export function carrosNaFila(quantidade: number): string {
   if (quantidade === 0) return 'Nenhum carro esperando'
   return quantidade === 1 ? '1 carro esperando' : `${quantidade} carros esperando`
 }
+
+/** Duração de viagem: "45 min", "2 h", "11 h 20 min". */
+export function duracao(valor: number): string {
+  const total = Math.max(0, Math.round(valor))
+  if (total < 60) return `${total} min`
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  return m === 0 ? `${h} h` : `${h} h ${m} min`
+}

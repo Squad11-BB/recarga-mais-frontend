@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
 import { api } from '../../services/api'
-import type { Destino, Recomendacao } from '../../services/contratos'
+import type { Coordenada, Destino, Recomendacao } from '../../services/contratos'
+import { distanciaKm } from '../../lib/geo'
 import { FalhaApi, foiCancelado } from '../../services/http'
 import { useLocalizacao } from '../localizacao/localizacao'
 import { useVeiculo } from '../veiculo/veiculo'
@@ -20,6 +21,18 @@ export function ProvedorRecomendacao({ children }: { children: ReactNode }) {
   const [recomendacao, setRecomendacao] = useState<Recomendacao | null>(null)
   const [erro, setErro] = useState<FalhaApi | null>(null)
   const [destino, setDestino] = useState<Destino | null>(null)
+  const [soPostosPerto, setSoPostosPerto] = useState(false)
+  // Posto de onde sai a próxima etapa da viagem, e onde estava o GPS naquela hora.
+  const [partida, setPartida] = useState<{ local: Coordenada; gpsNaHora: Coordenada | null } | null>(null)
+  const definirDestino = useCallback((d: Destino | null) => {
+    setDestino(d)
+    setSoPostosPerto(false)
+    setPartida(null)
+  }, [])
+  // O carro andou de verdade: volta a valer o GPS. (Ajuste de estado durante a renderização.)
+  if (partida && posicao && partida.gpsNaHora && distanciaKm(posicao, partida.gpsNaHora) > 0.3) setPartida(null)
+  const posicaoNaViagem = partida?.local ?? posicao
+  const partirDaParada = useCallback((local: Coordenada) => setPartida({ local, gpsNaHora: posicao }), [posicao])
   const [raioKm, setRaioKm] = useState(RAIO_BUSCA_KM)
   const controle = useRef<AbortController | null>(null)
 
@@ -31,7 +44,7 @@ export function ProvedorRecomendacao({ children }: { children: ReactNode }) {
 
   const carregar = useCallback(async () => {
     // Sem localização, o cálculo parte do destino informado.
-    const origem = posicao ?? destino?.localizacao ?? null
+    const origem = posicaoNaViagem ?? destino?.localizacao ?? null
     if (!origem || !veiculo) return
     controle.current?.abort()
     const atual = new AbortController()
@@ -45,7 +58,7 @@ export function ProvedorRecomendacao({ children }: { children: ReactNode }) {
           veiculo,
           nivelAlvoPct: NIVEL_ALVO_PCT,
           raioBuscaKm: raioKm,
-          ...(destino ? { destino: { nome: destino.nome, localizacao: destino.localizacao } } : {}),
+          ...(destino && !soPostosPerto ? { destino: { nome: destino.nome, localizacao: destino.localizacao } } : {}),
         },
         atual.signal,
       )
@@ -59,7 +72,7 @@ export function ProvedorRecomendacao({ children }: { children: ReactNode }) {
     } finally {
       if (controle.current === atual) controle.current = null
     }
-  }, [posicao, veiculo, destino, raioKm])
+  }, [posicaoNaViagem, veiculo, destino, soPostosPerto, raioKm])
 
   const valor = useMemo<ContextoRecomendacaoValor>(
     () => ({
@@ -67,14 +80,18 @@ export function ProvedorRecomendacao({ children }: { children: ReactNode }) {
       recomendacao,
       erro,
       destino,
-      definirDestino: setDestino,
+      definirDestino,
+      soPostosPerto,
+      verPostosPerto: () => setSoPostosPerto(true),
+      posicaoNaViagem,
+      partirDaParada,
       raioKm,
       ampliarBusca: () => setRaioKm((r) => Math.min(RAIO_MAXIMO_KM, r * 2)),
       carregar,
       cancelar,
       itemDoPonto: (pontoId) => recomendacao?.itens.find((i) => i.ponto.id === pontoId) ?? null,
     }),
-    [estado, recomendacao, erro, destino, raioKm, carregar, cancelar],
+    [estado, recomendacao, erro, destino, definirDestino, soPostosPerto, posicaoNaViagem, partirDaParada, raioKm, carregar, cancelar],
   )
 
   return <ContextoRecomendacao.Provider value={valor}>{children}</ContextoRecomendacao.Provider>

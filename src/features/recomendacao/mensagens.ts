@@ -9,6 +9,10 @@ export const MENSAGENS_SEM_PONTOS: Record<NonNullable<Recomendacao['motivoSemPon
     titulo: 'Nenhum posto compatível',
     texto: 'Os postos por perto não têm conector para o seu carro. Tente aumentar a área de busca.',
   },
+  NENHUM_NO_CAMINHO: {
+    titulo: 'Nenhuma parada ao alcance',
+    texto: 'A bateria não chega ao destino e nenhum posto compatível no caminho está ao seu alcance. Carregue perto daqui antes de seguir viagem.',
+  },
   NENHUM_PROXIMO: {
     titulo: 'Nenhum posto por perto',
     texto: 'Não encontramos postos nesta região. Tente aumentar a área de busca.',

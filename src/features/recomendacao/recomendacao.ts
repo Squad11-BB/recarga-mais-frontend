@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { Destino, ItemRecomendacao, Recomendacao } from '../../services/contratos'
+import type { Coordenada, Destino, ItemRecomendacao, Recomendacao } from '../../services/contratos'
 import type { FalhaApi } from '../../services/http'
 
 export type EstadoRecomendacao = 'ocioso' | 'carregando' | 'pronto' | 'erro'
@@ -9,7 +9,21 @@ export interface ContextoRecomendacaoValor {
   recomendacao: Recomendacao | null
   erro: FalhaApi | null
   destino: Destino | null
+  /** Escolhe o destino da viagem (e volta a considerá-lo, se o motorista tinha pedido só postos). */
   definirDestino(destino: Destino | null): void
+  /**
+   * Com destino, a recomendação é de viagem: segue direto se a bateria chega, ou indica a parada.
+   * O motorista pode pedir os postos perto mesmo assim: aí o destino fica guardado, mas fora da conta.
+   */
+  soPostosPerto: boolean
+  verPostosPerto(): void
+  /**
+   * Onde o carro está para a viagem: a posição do GPS ou, logo depois de "Seguir viagem", o posto
+   * onde carregou (até o GPS andar). Sem isso, numa demonstração parada o cálculo voltaria à origem.
+   */
+  posicaoNaViagem: Coordenada | null
+  /** Depois de carregar numa parada: a próxima etapa da viagem sai deste posto. */
+  partirDaParada(local: Coordenada): void
   raioKm: number
   /** Dobra a área de busca (até RAIO_MAXIMO_KM) quando nenhum posto serve. */
   ampliarBusca(): void

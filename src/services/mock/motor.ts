@@ -55,7 +55,7 @@ export function tempoRecargaMin(
   return ((faltaPct / 100) * veiculo.capacidadeBateriaKWh * 60) / potencia
 }
 
-interface Avaliacao {
+export interface Avaliacao {
   item: ItemRecomendacao
   motivo: MotivoInvalidez | null
 }

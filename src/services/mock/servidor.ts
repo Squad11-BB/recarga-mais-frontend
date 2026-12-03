@@ -28,6 +28,17 @@ import { flagAtiva } from './flags'
 import { interpretarPorRegras, normalizarBusca as normalizar } from './assistente'
 import { ranquearPorAdequacao } from './adequacao'
 import { avaliarPonto, esperaInformada, ranquear } from './motor'
+import {
+  RESERVA_DESTINO_PCT,
+  areaDaViagem,
+  avaliarParada,
+  estimarTrecho,
+  montarRede,
+  nivelAoChegar,
+  paradasEstimadas,
+  postosNoCaminho,
+  ranquearParadas,
+} from './viagem'
 
 const pontos = criarPontos()
 const recomendacoes = new Map<string, Recomendacao>()
@@ -144,6 +155,46 @@ export function criarApiSimulada(): Api {
       await esperar(falhaMaps ? 1200 : sorteio(350, 550), sinal)
       // Escolha do posto mais adequado (IA).
       await esperar(sorteio(300, 500), sinal)
+
+      if (pedido.destino) {
+        // Modo viagem, como no backend sem serviço de rotas (trechos estimados de estrada).
+        const fim = pedido.destino.localizacao
+        const { veiculo } = pedido
+        const area = areaDaViagem(pedido.origem, fim)
+        const naArea = flagAtiva('semPostos') ? [] : pontos.filter((p) => distanciaKm(area.centro, p.localizacao) <= area.raioKm)
+        const rede = montarRede(naArea, fim, veiculo)
+        const total = estimarTrecho(pedido.origem, fim)
+        const chegada = nivelAoChegar(veiculo.nivelBateriaPct, total.distanciaKm, veiculo)
+        const plano = {
+          destino: pedido.destino.nome,
+          distanciaKm: Math.round(total.distanciaKm * 10) / 10,
+          duracaoMin: Math.round(total.duracaoMin),
+          nivelChegadaPct: Math.max(0, Math.round(chegada)),
+          chegaSemParar: chegada >= RESERVA_DESTINO_PCT,
+          paradasEstimadas: paradasEstimadas(total.distanciaKm, veiculo),
+        }
+        const itens = plano.chegaSemParar
+          ? []
+          : ranquearParadas(
+              postosNoCaminho(naArea, pedido.origem, fim, veiculo, rede, agora)
+                .map((p) => avaliarParada(p, veiculo, estimarTrecho(pedido.origem, p.localizacao), estimarTrecho(p.localizacao, fim), rede, agora))
+                .filter((a) => a.motivo === null)
+                .map((a) => a.item),
+            )
+        if (itens[0]?.viagem) plano.paradasEstimadas = 1 + itens[0].viagem.paradasExtras
+        const recomendacao: Recomendacao = {
+          id: `r-${novoId()}`,
+          geradaEm: agora.toISOString(),
+          fonteDeslocamento: 'ESTIMADO',
+          criterio: 'TEMPO_TOTAL',
+          avisos: [],
+          itens,
+          motivoSemPontos: !plano.chegaSemParar && itens.length === 0 ? 'NENHUM_NO_CAMINHO' : null,
+          viagem: plano,
+        }
+        recomendacoes.set(recomendacao.id, recomendacao)
+        return recomendacao
+      }
 
       const candidatos = flagAtiva('semPostos')
         ? []
