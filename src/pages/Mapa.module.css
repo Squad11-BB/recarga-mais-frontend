@@ -40,23 +40,6 @@
   box-shadow: var(--sombra-card);
 }
 
-.cardCarregando {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: var(--e3);
-  border-radius: var(--raio-card);
-  background: var(--superficie);
-  border: 2px solid var(--borda);
-}
-
-.codigo {
-  display: block;
-  margin-top: 4px;
-  font-size: var(--t-mini);
-  color: var(--texto-secundario);
-}
-
 /* Folha inferior "Para onde?" */
 .base {
   pointer-events: auto;
