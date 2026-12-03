@@ -34,16 +34,20 @@ function construtor(): ConstrutorReconhecedor | null {
 export type EstadoVoz = 'parado' | 'ouvindo' | 'nao-entendi' | 'sem-permissao' | 'nao-suportado'
 
 /**
- * Tempos da escuta. O navegador, sozinho, encerra na primeira pausa e corta frases como
- * "me leva para... o Marco Zero". Por isso a escuta é contínua e quem decide o fim é o app:
+ * Tempos da escuta. O navegador, sozinho, encerra na primeira pausa (no Android, às vezes logo
+ * depois da primeira frase) e corta pedidos como "me leva para... é... o Marco Zero". Por isso
+ * quem decide o fim é o app: quando o navegador fecha o microfone antes da hora, ele é religado
+ * e o texto continua sendo juntado.
  */
 export const TEMPOS_ESCUTA = {
   /** Sem ouvir nada desde que o microfone abriu. */
-  SEM_FALA_MS: 8000,
-  /** Silêncio depois da última palavra: a pessoa terminou de falar. */
-  SILENCIO_MS: 2000,
+  SEM_FALA_MS: 10000,
+  /** Silêncio depois da última palavra: a pessoa terminou de falar (quem dirige hesita). */
+  SILENCIO_MS: 3500,
   /** Limite total, para o microfone não ficar aberto esquecido. */
-  MAXIMO_MS: 20000,
+  MAXIMO_MS: 30000,
+  /** Religadas seguidas sem ouvir nada: o navegador está recusando o microfone. */
+  MAXIMO_RELIGADAS_VAZIAS: 5,
 }
 
 /**
@@ -55,6 +59,8 @@ export function useReconhecimentoVoz(aoOuvir: (texto: string) => void) {
   const [estado, setEstado] = useState<EstadoVoz>('parado')
   const [parcial, setParcial] = useState('')
   const reconhecedor = useRef<Reconhecedor | null>(null)
+  /** Encerra a escuta atual por decisão do app (silêncio, limite ou toque no microfone). */
+  const encerrarAtual = useRef<(() => void) | null>(null)
   const callback = useRef(aoOuvir)
 
   useEffect(() => {
@@ -85,19 +91,34 @@ export function useReconhecimentoVoz(aoOuvir: (texto: string) => void) {
     r.continuous = true
     r.interimResults = true
     r.maxAlternatives = 1
+    // Texto das sessões anteriores (quando o navegador fechou e o app religou o microfone).
+    let anterior = ''
     let final = ''
     let provisorio = ''
     let erro: EstadoVoz | null = null
+    let encerrando = false
+    let religadasVazias = 0
+    const juntar = (...partes: string[]) => partes.map((t) => t.trim()).filter(Boolean).join(' ')
+    const ouvido = () => juntar(anterior, final || provisorio)
 
     const relogios: ReturnType<typeof setTimeout>[] = []
     const limparRelogios = () => relogios.splice(0).forEach(clearTimeout)
     let silencio: ReturnType<typeof setTimeout> | undefined
-    const encerrar = () => r.stop()
-    relogios.push(setTimeout(() => !final && !provisorio && encerrar(), TEMPOS_ESCUTA.SEM_FALA_MS))
+    const encerrar = () => {
+      encerrando = true
+      try {
+        r.stop()
+      } catch {
+        // Já estava parado (entre uma religada e outra): o onend não vem, então encerra aqui.
+        r.onend?.()
+      }
+    }
+    encerrarAtual.current = encerrar
+    relogios.push(setTimeout(() => !ouvido() && encerrar(), TEMPOS_ESCUTA.SEM_FALA_MS))
     relogios.push(setTimeout(encerrar, TEMPOS_ESCUTA.MAXIMO_MS))
 
     r.onresult = (e) => {
-      // Remonta o texto inteiro a cada evento: alguns navegadores reenviam trechos já entregues.
+      // Remonta o texto da sessão a cada evento: alguns navegadores reenviam trechos já entregues.
       final = ''
       provisorio = ''
       for (let i = 0; i < e.results.length; i++) {
@@ -105,7 +126,8 @@ export function useReconhecimentoVoz(aoOuvir: (texto: string) => void) {
         if (e.results[i].isFinal) final += trecho
         else provisorio += trecho
       }
-      setParcial((final + provisorio).trim())
+      religadasVazias = 0
+      setParcial(juntar(anterior, final + provisorio))
       clearTimeout(silencio)
       silencio = setTimeout(encerrar, TEMPOS_ESCUTA.SILENCIO_MS)
       relogios.push(silencio)
@@ -117,10 +139,25 @@ export function useReconhecimentoVoz(aoOuvir: (texto: string) => void) {
       else if (e.error !== 'no-speech') erro = 'nao-entendi'
     }
     r.onend = () => {
+      // O navegador fechou sozinho, antes da hora: religa e continua juntando o texto.
+      const sessaoVazia = !(final || provisorio).trim()
+      if (!encerrando && !erro && religadasVazias < TEMPOS_ESCUTA.MAXIMO_RELIGADAS_VAZIAS) {
+        anterior = ouvido()
+        final = ''
+        provisorio = ''
+        religadasVazias = sessaoVazia ? religadasVazias + 1 : 0
+        try {
+          r.start()
+          return
+        } catch {
+          // Não deu para religar: encerra com o que já foi ouvido.
+        }
+      }
       limparRelogios()
+      encerrarAtual.current = null
       reconhecedor.current = null
       // Se o navegador encerrar antes de fechar a última frase, vale o texto provisório.
-      const texto = (final || provisorio).trim()
+      const texto = ouvido()
       if (erro === 'sem-permissao') setEstado('sem-permissao')
       else if (texto) {
         setEstado('parado')
@@ -135,7 +172,7 @@ export function useReconhecimentoVoz(aoOuvir: (texto: string) => void) {
 
   /** Encerra a escuta agora e usa o que já foi ouvido (a pessoa tocou de novo no microfone). */
   const concluir = useCallback(() => {
-    if (reconhecedor.current) reconhecedor.current.stop()
+    if (encerrarAtual.current) encerrarAtual.current()
     else setEstado('parado')
   }, [])
 
@@ -144,6 +181,7 @@ export function useReconhecimentoVoz(aoOuvir: (texto: string) => void) {
     if (reconhecedor.current) reconhecedor.current.onend = null
     reconhecedor.current?.abort()
     reconhecedor.current = null
+    encerrarAtual.current = null
     setEstado('parado')
   }, [])
 

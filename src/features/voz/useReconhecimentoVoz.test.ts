@@ -15,10 +15,18 @@ class ReconhecedorFalso {
   onerror: ((e: unknown) => void) | null = null
   onend: (() => void) | null = null
   parado = false
+  inicios = 0
   constructor() {
     ReconhecedorFalso.ultimo = this
   }
-  start() {}
+  start() {
+    this.inicios++
+    this.parado = false
+  }
+  /** O navegador fecha o microfone por conta própria (pausa, ou depois da primeira frase). */
+  encerrarSozinho() {
+    this.onend?.()
+  }
   stop() {
     this.parado = true
     this.onend?.()
@@ -88,5 +96,66 @@ describe('useReconhecimentoVoz', () => {
       ReconhecedorFalso.ultimo.onend?.()
     })
     expect(result.current.estado).toBe('sem-permissao')
+  })
+
+  it('o navegador fecha o microfone no meio da frase: o app religa e junta o texto', () => {
+    const aoOuvir = vi.fn()
+    const { result } = renderHook(() => useReconhecimentoVoz(aoOuvir))
+    act(() => result.current.ouvir())
+    const r = ReconhecedorFalso.ultimo
+    act(() => r.ouvir([{ transcript: 'me leva para', final: true }]))
+    act(() => r.encerrarSozinho())
+    expect(r.inicios).toBe(2)
+    expect(result.current.estado).toBe('ouvindo')
+    expect(aoOuvir).not.toHaveBeenCalled()
+
+    act(() => r.ouvir([{ transcript: 'o shopping recife', final: true }]))
+    expect(result.current.parcial).toBe('me leva para o shopping recife')
+    act(() => vi.advanceTimersByTime(TEMPOS_ESCUTA.SILENCIO_MS))
+    expect(aoOuvir).toHaveBeenCalledWith('me leva para o shopping recife')
+  })
+
+  it('pausa de 3 s para pensar não encerra', () => {
+    const aoOuvir = vi.fn()
+    const { result } = renderHook(() => useReconhecimentoVoz(aoOuvir))
+    act(() => result.current.ouvir())
+    act(() => ReconhecedorFalso.ultimo.ouvir([{ transcript: 'me leva para', final: true }]))
+    act(() => vi.advanceTimersByTime(3000))
+    expect(ReconhecedorFalso.ultimo.parado).toBe(false)
+    expect(aoOuvir).not.toHaveBeenCalled()
+  })
+
+  it('tocar no microfone depois de uma religada usa o texto todo', () => {
+    const aoOuvir = vi.fn()
+    const { result } = renderHook(() => useReconhecimentoVoz(aoOuvir))
+    act(() => result.current.ouvir())
+    const r = ReconhecedorFalso.ultimo
+    act(() => r.ouvir([{ transcript: 'posto mais perto', final: true }]))
+    act(() => r.encerrarSozinho())
+    act(() => r.ouvir([{ transcript: 'com ccs2', final: false }]))
+    act(() => result.current.concluir())
+    expect(aoOuvir).toHaveBeenCalledWith('posto mais perto com ccs2')
+  })
+
+  it('navegador fechando sem parar e sem ouvir nada: desiste e avisa', () => {
+    const aoOuvir = vi.fn()
+    const { result } = renderHook(() => useReconhecimentoVoz(aoOuvir))
+    act(() => result.current.ouvir())
+    const r = ReconhecedorFalso.ultimo
+    for (let i = 0; i <= TEMPOS_ESCUTA.MAXIMO_RELIGADAS_VAZIAS; i++) act(() => r.encerrarSozinho())
+    expect(result.current.estado).toBe('nao-entendi')
+    expect(aoOuvir).not.toHaveBeenCalled()
+  })
+
+  it('erro de rede do reconhecimento não fica religando', () => {
+    const { result } = renderHook(() => useReconhecimentoVoz(vi.fn()))
+    act(() => result.current.ouvir())
+    const r = ReconhecedorFalso.ultimo
+    act(() => {
+      r.onerror?.({ error: 'network' })
+      r.encerrarSozinho()
+    })
+    expect(r.inicios).toBe(1)
+    expect(result.current.estado).toBe('nao-entendi')
   })
 })
