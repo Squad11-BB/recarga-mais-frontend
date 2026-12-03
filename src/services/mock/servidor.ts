@@ -32,11 +32,13 @@ import {
   RESERVA_DESTINO_PCT,
   areaDaViagem,
   avaliarParada,
+  avaliarParadaOpcional,
   estimarTrecho,
   montarRede,
   nivelAoChegar,
   paradasEstimadas,
   postosNoCaminho,
+  postosPertoDoCaminho,
   ranquearParadas,
 } from './viagem'
 
@@ -173,7 +175,18 @@ export function criarApiSimulada(): Api {
           chegaSemParar: chegada >= RESERVA_DESTINO_PCT,
           paradasEstimadas: paradasEstimadas(total.distanciaKm, veiculo),
         }
-        const itens = plano.chegaSemParar
+        // Carregar mesmo assim: postos perto do caminho, carregando até o nível pedido.
+        const opcional = plano.chegaSemParar && Boolean(pedido.carregarMesmoAssim)
+        const itens = opcional
+          ? ranquearParadas(
+              postosPertoDoCaminho(naArea, pedido.origem, fim, veiculo)
+                .map((p) =>
+                  avaliarParadaOpcional(p, veiculo, estimarTrecho(pedido.origem, p.localizacao), estimarTrecho(p.localizacao, fim), total, pedido.nivelAlvoPct, agora),
+                )
+                .filter((a) => a.motivo === null)
+                .map((a) => a.item),
+            )
+          : plano.chegaSemParar
           ? []
           : ranquearParadas(
               postosNoCaminho(naArea, pedido.origem, fim, veiculo, rede, agora)
@@ -189,7 +202,8 @@ export function criarApiSimulada(): Api {
           criterio: 'TEMPO_TOTAL',
           avisos: [],
           itens,
-          motivoSemPontos: !plano.chegaSemParar && itens.length === 0 ? 'NENHUM_NO_CAMINHO' : null,
+          motivoSemPontos:
+            itens.length > 0 ? null : opcional ? 'NENHUM_PERTO_DO_CAMINHO' : plano.chegaSemParar ? null : 'NENHUM_NO_CAMINHO',
           viagem: plano,
         }
         recomendacoes.set(recomendacao.id, recomendacao)

@@ -13,7 +13,8 @@ export interface ContextoRecomendacaoValor {
   definirDestino(destino: Destino | null): void
   /**
    * Com destino, a recomendação é de viagem: segue direto se a bateria chega, ou indica a parada.
-   * O motorista pode pedir os postos perto mesmo assim: aí o destino fica guardado, mas fora da conta.
+   * Se a bateria chega, o motorista pode carregar mesmo assim: aí as opções são os postos perto do
+   * caminho (até 15 min de desvio), pelo menor tempo até o destino.
    */
   soPostosPerto: boolean
   verPostosPerto(): void

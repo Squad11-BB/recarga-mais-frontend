@@ -32,7 +32,14 @@ export function ProvedorRecomendacao({ children }: { children: ReactNode }) {
   // O carro andou de verdade: volta a valer o GPS. (Ajuste de estado durante a renderização.)
   if (partida && posicao && partida.gpsNaHora && distanciaKm(posicao, partida.gpsNaHora) > 0.3) setPartida(null)
   const posicaoNaViagem = partida?.local ?? posicao
-  const partirDaParada = useCallback((local: Coordenada) => setPartida({ local, gpsNaHora: posicao }), [posicao])
+  // Já carregou: o pedido de "carregar mesmo assim" acabou, a viagem segue com a conta normal.
+  const partirDaParada = useCallback(
+    (local: Coordenada) => {
+      setPartida({ local, gpsNaHora: posicao })
+      setSoPostosPerto(false)
+    },
+    [posicao],
+  )
   const [raioKm, setRaioKm] = useState(RAIO_BUSCA_KM)
   const controle = useRef<AbortController | null>(null)
 
@@ -58,7 +65,10 @@ export function ProvedorRecomendacao({ children }: { children: ReactNode }) {
           veiculo,
           nivelAlvoPct: NIVEL_ALVO_PCT,
           raioBuscaKm: raioKm,
-          ...(destino && !soPostosPerto ? { destino: { nome: destino.nome, localizacao: destino.localizacao } } : {}),
+          // "Carregar mesmo assim" mantém o destino: os postos vêm pelo tempo até lá, sem desvio grande.
+          ...(destino
+            ? { destino: { nome: destino.nome, localizacao: destino.localizacao }, ...(soPostosPerto ? { carregarMesmoAssim: true } : {}) }
+            : {}),
         },
         atual.signal,
       )

@@ -49,6 +49,19 @@ export function AvisoParada({ plano }: { plano: PlanoViagem }) {
   )
 }
 
+/** A bateria chega, mas o motorista quis carregar: os postos ficam no caminho do destino. */
+export function AvisoCarregarNoCaminho({ plano }: { plano: PlanoViagem }) {
+  return (
+    <p className={estilos.aviso} role="status">
+      <Route aria-hidden size={22} />
+      <span>
+        A bateria já chega a <strong>{plano.destino}</strong>. Estes postos ficam no caminho, com até 15 min de desvio,
+        e estão na ordem do menor tempo até lá.
+      </span>
+    </p>
+  )
+}
+
 /** O que acontece depois da parada: até quanto carregar e o que falta até o destino. */
 export function DepoisDaParada({ item, destino }: { item: ItemRecomendacao; destino: string }) {
   const v = item.viagem

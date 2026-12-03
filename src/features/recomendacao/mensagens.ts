@@ -13,6 +13,10 @@ export const MENSAGENS_SEM_PONTOS: Record<NonNullable<Recomendacao['motivoSemPon
     titulo: 'Nenhuma parada ao alcance',
     texto: 'A bateria não chega ao destino e nenhum posto compatível no caminho está ao seu alcance. Carregue perto daqui antes de seguir viagem.',
   },
+  NENHUM_PERTO_DO_CAMINHO: {
+    titulo: 'Nenhum posto no caminho',
+    texto: 'Nenhum posto compatível fica a até 15 minutos de desvio do seu destino. A bateria chega: você pode seguir direto.',
+  },
   NENHUM_PROXIMO: {
     titulo: 'Nenhum posto por perto',
     texto: 'Não encontramos postos nesta região. Tente aumentar a área de busca.',

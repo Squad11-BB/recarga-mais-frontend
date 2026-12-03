@@ -5,7 +5,7 @@ import { Aviso } from '../components/Aviso'
 import { Botao, BotaoLink } from '../components/Botao'
 import { Cabecalho } from '../components/Cabecalho'
 import { CardMelhorOpcao, LinhaAlternativa } from '../components/CardRecomendacao'
-import { AvisoParada, CardSegueDireto, DepoisDaParada } from '../components/Viagem'
+import { AvisoCarregarNoCaminho, AvisoParada, CardSegueDireto, DepoisDaParada } from '../components/Viagem'
 import { useCenaMapa } from '../components/mapa/cena'
 import { useLocalizacao } from '../features/localizacao/localizacao'
 import { RAIO_MAXIMO_KM, useRecomendacao } from '../features/recomendacao/recomendacao'
@@ -75,7 +75,10 @@ function Carregando({ aoCancelar }: { aoCancelar(): void }) {
 function resumoFalado(rec: Recomendacao): string {
   const melhor = rec.itens[0]
   const plano = rec.viagem
-  if (plano?.chegaSemParar) {
+  if (plano?.chegaSemParar && melhor?.viagem) {
+    return `Para carregar no caminho de ${plano.destino}, a melhor opção é ${melhor.ponto.nome}. Carregue até ${melhor.viagem.cargaAtePct} por cento. Toque em Ir agora para seguir.`
+  }
+  if (plano?.chegaSemParar && !rec.motivoSemPontos) {
     return `A bateria chega a ${plano.destino}, com ${plano.nivelChegadaPct} por cento. São ${duracao(plano.duracaoMin)} de viagem. Toque em Ir agora para seguir.`
   }
   if (plano && melhor?.viagem) {
@@ -137,7 +140,9 @@ export function Recomendacoes() {
   const melhor = pronta?.itens[0] ?? null
   // Modo viagem: com destino, a bateria chega (segue direto) ou os itens são paradas no caminho.
   const plano = pronta?.viagem ?? null
-  const segueDireto = Boolean(plano?.chegaSemParar && destino)
+  const segueDireto = Boolean(plano?.chegaSemParar && destino && !soPostosPerto)
+  // A bateria chega, mas o motorista quis carregar: postos perto do caminho até o destino.
+  const carregarNoCaminho = Boolean(plano?.chegaSemParar && soPostosPerto)
   const outras = recomendacao?.itens.slice(1, 3) ?? []
   // Já busca a rota (até o posto ou, seguindo direto, até o destino): aparece no mapa e a navegação abre sem esperar.
   const alvo = segueDireto ? destino!.localizacao : (melhor?.ponto.localizacao ?? null)
@@ -227,7 +232,9 @@ export function Recomendacoes() {
         <Aviso
           titulo={mensagem.titulo}
           acoes={
-            !plano && raioKm < RAIO_MAXIMO_KM ? (
+            carregarNoCaminho ? (
+              <BotaoLink to="/navegacao/destino">Seguir direto para {plano!.destino}</BotaoLink>
+            ) : !plano && raioKm < RAIO_MAXIMO_KM ? (
               <Botao tamanho="parado" variante="secundario" onClick={ampliarBusca}>
                 Aumentar a busca para {Math.min(RAIO_MAXIMO_KM, raioKm * 2)} km
               </Botao>
@@ -246,8 +253,14 @@ export function Recomendacoes() {
 
   return (
     <div className={estilosTela.tela}>
-      <Cabecalho titulo={plano ? 'Parada para carregar' : 'Melhor opção'} voltarPara="/mapa" />
-      {plano ? <AvisoParada plano={plano} /> : destino && <p className={estilos.destino}>A caminho de {destino.nome}</p>}
+      <Cabecalho titulo={carregarNoCaminho ? 'Carregar no caminho' : plano ? 'Parada para carregar' : 'Melhor opção'} voltarPara="/mapa" />
+      {carregarNoCaminho ? (
+        <AvisoCarregarNoCaminho plano={plano!} />
+      ) : plano ? (
+        <AvisoParada plano={plano} />
+      ) : (
+        destino && <p className={estilos.destino}>A caminho de {destino.nome}</p>
+      )}
 
       {iaFalhou && (
         <Aviso
