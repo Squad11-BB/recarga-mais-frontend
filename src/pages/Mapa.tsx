@@ -15,10 +15,13 @@ import { useSessao } from '../features/sessao/sessao'
 import { useVeiculo } from '../features/veiculo/veiculo'
 import { avisoBateriaBaixa, deveFalarAvisoBateria } from '../features/veiculo/bateriaBaixa'
 import { falar } from '../features/voz/fala'
-import { minutos } from '../lib/formato'
+import { distanciaKm } from '../lib/geo'
 import { usePainelDoCarro } from '../lib/useMediaQuery'
 import { usandoServidorSimulado } from '../services/api'
 import estilos from './Mapa.module.css'
+
+/** Raio dos postos mostrados no mapa inicial, antes de o motorista escolher o destino. */
+const RAIO_MAPA_KM = 8
 
 /** Passo 1: o app abre direto no mapa, com os postos próximos marcados. */
 export function Mapa() {
@@ -68,21 +71,25 @@ export function Mapa() {
     if (aviso && veiculo && deveFalarAvisoBateria(veiculo.nivelBateriaPct)) falar(aviso.fala)
   }, [aviso, veiculo])
 
+  // Sem destino, o mapa mostra só os postos do entorno, todos iguais: nenhum vem em destaque.
+  const postosPerto = posicao
+    ? (recomendacao?.itens ?? []).filter((item) => distanciaKm(posicao, item.ponto.localizacao) <= RAIO_MAPA_KM)
+    : []
+
   useCenaMapa({
     usuario: posicao,
     rota: null,
     // Etiqueta do painel do carro; no celular, ficaria escondida atrás do chip da bateria.
     rotulo: painelDoCarro ? 'Postos próximos' : undefined,
-    marcadores: (recomendacao?.itens ?? []).slice(0, 6).map((item, i) => ({
+    marcadores: postosPerto.map((item) => ({
       id: item.ponto.id,
       posicao: item.ponto.localizacao,
       nome: item.ponto.nome,
-      destaque: i === 0,
-      etiqueta: i === 0 && painelDoCarro ? `${item.ponto.nome} · ${minutos(item.tempoTotalMin)}` : undefined,
+      destaque: false,
       aoTocar: () => navegar(`/posto/${item.ponto.id}`),
     })),
-    descricao: melhor
-      ? `Mapa com ${recomendacao?.itens.length} postos próximos. Melhor opção: ${melhor.ponto.nome}, ${melhor.tempoTotalMin} minutos no total.`
+    descricao: postosPerto.length
+      ? `Mapa com ${postosPerto.length} ${postosPerto.length === 1 ? 'posto' : 'postos'} a até ${RAIO_MAPA_KM} km.`
       : 'Mapa da cidade',
   })
 
