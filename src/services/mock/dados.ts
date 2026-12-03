@@ -1,8 +1,9 @@
 // Dados de exemplo para o servidor simulado.
-// Os postos são fictícios, espalhados por Recife e região.
+// Os postos são fictícios: Recife e região (aqui) e o resto do Nordeste (nordeste.ts).
 // As especificações dos carros são aproximadas e servem só para demonstração.
 
 import type { Destino, ModeloVeiculo, PontoRecarga, SolicitacaoRecebida, Usuario } from '../contratos'
+import { LUGARES_NORDESTE, POSTOS_NORDESTE, type PostoRegional } from './nordeste'
 
 export const CENTRO_RECIFE = { lat: -8.0631, lng: -34.8711 }
 
@@ -20,7 +21,27 @@ export const MODELOS: ModeloVeiculo[] = [
 
 const minutosAtras = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 
+/** Recife (abaixo) e o resto do Nordeste (nordeste.ts, a mesma lista do banco). */
 export function criarPontos(): PontoRecarga[] {
+  return [...criarPontosRecife(), ...POSTOS_NORDESTE.map(paraPontoRecarga)]
+}
+
+function paraPontoRecarga(p: PostoRegional): PontoRecarga {
+  const [situacao, fila, haMin] = p.status
+  return {
+    id: `p-${p.chave}`,
+    nome: p.nome,
+    endereco: p.endereco,
+    localizacao: { lat: p.lat, lng: p.lng },
+    conectores: p.conectores.map(([tipo, potenciaKW, correnteDC], i) => ({ id: `c${i + 1}`, tipo, potenciaKW, correnteDC })),
+    situacao,
+    veiculosNaFila: fila,
+    tempoMedioRecargaMin: p.tempoMedio,
+    atualizadoEm: minutosAtras(haMin),
+  }
+}
+
+function criarPontosRecife(): PontoRecarga[] {
   return [
     {
       id: 'p-beira-mar', nome: 'Eletroposto Beira-Mar', endereco: 'Av. Boa Viagem, 3200 · Boa Viagem',
@@ -173,10 +194,13 @@ export const LUGARES: Destino[] = [
   { id: 'd-ilha-retiro', nome: 'Estádio Ilha do Retiro', endereco: 'Av. Abdias de Carvalho · Madalena', localizacao: { lat: -8.0627, lng: -34.9029 } },
   { id: 'd-arena', nome: 'Arena de Pernambuco', endereco: 'São Lourenço da Mata', localizacao: { lat: -8.0401, lng: -35.0081 } },
   { id: 'd-tip', nome: 'Rodoviária do Recife (TIP)', endereco: 'BR-232 · Curado', localizacao: { lat: -8.0722, lng: -34.9773 } },
+  // Resto do Nordeste (mesma lista do banco, em nordeste.ts).
+  ...LUGARES_NORDESTE.map(([id, nome, endereco, lat, lng]) => ({ id, nome, endereco, localizacao: { lat, lng } })),
 ]
 
 /** Só entram na busca: "recife antigo" acha o Marco Zero. */
 export const APELIDOS_LUGARES: Record<string, string> = {
+  ...Object.fromEntries(LUGARES_NORDESTE.filter((l) => l[5]).map((l) => [l[0], l[5]!])),
   'd-marco-zero': 'recife antigo',
   'd-aeroporto': 'aeroporto internacional gilberto freyre guararapes',
   'd-olinda': 'olinda centro historico',
