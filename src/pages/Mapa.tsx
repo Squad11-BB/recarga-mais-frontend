@@ -14,7 +14,7 @@ import { RAIO_MAXIMO_KM, useRecomendacao } from '../features/recomendacao/recome
 import { MENSAGENS_SEM_PONTOS } from '../features/recomendacao/mensagens'
 import { useSessao } from '../features/sessao/sessao'
 import { useVeiculo } from '../features/veiculo/veiculo'
-import { avisoBateriaBaixa } from '../features/veiculo/bateriaBaixa'
+import { avisoBateriaBaixa, deveFalarAvisoBateria } from '../features/veiculo/bateriaBaixa'
 import { falar } from '../features/voz/fala'
 import { minutos } from '../lib/formato'
 import { usePainelDoCarro } from '../lib/useMediaQuery'
@@ -63,13 +63,11 @@ export function Mapa() {
   const melhor = recomendacao?.itens[0] ?? null
   const aviso = veiculo && estado === 'pronto' ? avisoBateriaBaixa(veiculo.nivelBateriaPct, melhor) : null
 
-  // US44: fala a sugestão uma vez por posto indicado (o texto fica na tela; o som respeita o silenciar).
-  const avisoFalado = useRef<string | null>(null)
+  // US44: o texto fica sempre no card; a voz sai uma vez por uso do app e de novo só se a
+  // bateria ficar crítica (o som respeita o silenciar).
   useEffect(() => {
-    if (!aviso || !melhor || avisoFalado.current === melhor.ponto.id) return
-    avisoFalado.current = melhor.ponto.id
-    falar(aviso.fala)
-  }, [aviso, melhor])
+    if (aviso && veiculo && deveFalarAvisoBateria(veiculo.nivelBateriaPct)) falar(aviso.fala)
+  }, [aviso, veiculo])
 
   useCenaMapa({
     usuario: posicao,
