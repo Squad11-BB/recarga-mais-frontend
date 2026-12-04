@@ -40,6 +40,7 @@ import {
   postosNoCaminho,
   postosPertoDoCaminho,
   ranquearParadas,
+  semDesvioGrande,
 } from './viagem'
 
 const pontos = criarPontos()
@@ -189,10 +190,13 @@ export function criarApiSimulada(): Api {
           : plano.chegaSemParar
           ? []
           : ranquearParadas(
-              postosNoCaminho(naArea, pedido.origem, fim, veiculo, rede, agora)
-                .map((p) => avaliarParada(p, veiculo, estimarTrecho(pedido.origem, p.localizacao), estimarTrecho(p.localizacao, fim), rede, agora))
-                .filter((a) => a.motivo === null)
-                .map((a) => a.item),
+              semDesvioGrande(
+                postosNoCaminho(naArea, pedido.origem, fim, veiculo, rede, agora)
+                  .map((p) => avaliarParada(p, veiculo, estimarTrecho(pedido.origem, p.localizacao), estimarTrecho(p.localizacao, fim), rede, agora))
+                  .filter((a) => a.motivo === null)
+                  .map((a) => a.item),
+                total,
+              ),
             )
         if (itens[0]?.viagem) plano.paradasEstimadas = 1 + itens[0].viagem.paradasExtras
         const recomendacao: Recomendacao = {
