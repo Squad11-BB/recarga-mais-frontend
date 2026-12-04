@@ -123,11 +123,13 @@ function PorQue({
   item,
   recomendacaoId,
   criterio,
+  iaFalhou,
   emMovimento,
 }: {
   item: ItemRecomendacao
   recomendacaoId: string
   criterio: CriterioRecomendacao
+  iaFalhou: boolean
   emMovimento: boolean
 }) {
   const fila =
@@ -146,7 +148,12 @@ function PorQue({
       {criterio === 'IA' ? (
         <AvaliacaoIA item={item} />
       ) : (
-        <p className={estilosTela.nota}>A IA não respondeu: este posto foi escolhido pelo menor tempo total.</p>
+        // Sem falha da IA, o critério de tempo é o do modo viagem, onde a adequação não entra.
+        <p className={estilosTela.nota}>
+          {iaFalhou
+            ? 'A IA não respondeu: este posto foi escolhido pelo menor tempo total.'
+            : 'Na viagem, vale o menor tempo até o destino.'}
+        </p>
       )}
       <section className={estilosTela.pilhaPequena} aria-labelledby="titulo-fatores">
         <h2 id="titulo-fatores" className={estilosTela.secaoTitulo}>
@@ -199,7 +206,15 @@ export function Posto() {
   }
 
   if (params.get('ver') === 'por-que') {
-    return <PorQue item={item} recomendacaoId={recomendacao.id} criterio={recomendacao.criterio} emMovimento={emMovimento} />
+    return (
+      <PorQue
+        item={item}
+        recomendacaoId={recomendacao.id}
+        criterio={recomendacao.criterio}
+        iaFalhou={recomendacao.avisos.includes('IA_INDISPONIVEL')}
+        emMovimento={emMovimento}
+      />
+    )
   }
 
   return (
